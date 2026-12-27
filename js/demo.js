@@ -1,17 +1,17 @@
 // Beispieldaten für die Vorschau: zehn Wochen Push, Pull, Beine mit steigenden Gewichten.
 import { emptyData, exerciseMap, newPlan } from "./model.js";
-import { TEMPLATES } from "./templates.js";
+import { TEMPLATES, templateItems } from "./templates.js";
 
 const START = {
-  "bankdruecken-lh": [65, 2.5], "schraegbank-kh": [20, 1], schulterpresse: [35, 1.25], "seitheben-kh": [8, 0.5], "trizepsdruecken-kabel": [20, 1.25],
-  latzug: [50, 2.5], "rudern-kabel": [45, 2.5], "face-pulls": [15, 1.25], "curls-kh": [10, 0.5], hammercurls: [12, 0.5],
-  kniebeuge: [80, 2.5], rdl: [70, 2.5], beinpresse: [120, 5], "beinbeuger-sitzend": [40, 1.25], "wadenheben-stehend": [60, 2.5],
+  "bankdruecken-lh": [65, 2.5], "schraegbank-kh": [20, 1], butterfly: [35, 1.25], "seitheben-kabel": [5, 0.5], "trizeps-ueberkopf": [15, 1.25], "trizepsdruecken-seil": [17.5, 1.25],
+  latzug: [50, 2.5], "rudern-brustgestuetzt": [18, 1], "ueberzuege-kabel": [20, 1.25], "reverse-butterfly": [25, 1.25], "curls-schraegbank": [9, 0.5], hammercurls: [12, 0.5],
+  kniebeuge: [80, 2.5], rdl: [70, 2.5], beinstrecker: [45, 2.5], "beinbeuger-sitzend": [40, 1.25], "hip-thrust": [80, 5], "wadenheben-stehend": [60, 2.5],
 };
 
 export function demoData(now = new Date()) {
   const data = emptyData();
   data.plans = TEMPLATES[0].plans.map(([name, items]) =>
-    newPlan(name, items.map(([exerciseId, sets, repsMin, repsMax, restSec]) => ({ exerciseId, sets, repsMin, repsMax, restSec }))));
+    newPlan(name, templateItems(items)));
   const known = exerciseMap(data);
   let n = 0;
   for (let week = 10; week >= 0; week--) {

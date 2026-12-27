@@ -49,24 +49,6 @@ export function records(data, exerciseId) {
   return result;
 }
 
-/** Neue Rekorde eines Trainings gegenüber allen früheren. Die allererste Ausführung zählt nicht. */
-export function newRecords(data, workoutId) {
-  const workout = data.workouts.find((w) => w.id === workoutId);
-  if (!workout) return [];
-  const found = [];
-  for (const exerciseId of new Set(workout.entries.map((e) => e.exerciseId))) {
-    const history = exerciseHistory(data, exerciseId);
-    const index = history.findIndex((p) => p.workoutId === workoutId);
-    if (index < 1) continue;
-    for (const metric of METRICS) {
-      const previous = max(history.slice(0, index).map((p) => p[metric])) ?? 0;
-      if (history[index][metric] > previous && previous > 0)
-        found.push({ exerciseId, metric, value: history[index][metric], previous });
-    }
-  }
-  return found;
-}
-
 /** Sätze pro Muskelgruppe in der Woche von `date`. Nebenmuskeln zählen halb. */
 export function weeklyMuscleSets(data, date = new Date()) {
   const week = weekKey(date), exercises = exerciseMap(data), result = {};
@@ -74,7 +56,7 @@ export function weeklyMuscleSets(data, date = new Date()) {
     if (weekKey(w.startedAt) !== week) continue;
     for (const entry of w.entries) {
       const exercise = exercises.get(entry.exerciseId);
-      const count = entry.sets.filter((s) => s.done).length;
+      const count = entry.sets.filter((s) => s.done && !s.warmup).length;
       if (!exercise || !count) continue;
       result[exercise.muscle] = (result[exercise.muscle] ?? 0) + count;
       for (const m of exercise.secondary) result[m] = (result[m] ?? 0) + count / 2;
@@ -119,7 +101,7 @@ export function trends(data) {
     const best = new Map();
     for (const e of w.entries) {
       const type = exercises.get(e.exerciseId)?.type, key = type === "time" ? "seconds" : type === "bodyweight" ? "reps" : "weight";
-      for (const x of e.sets) if (x.done) best.set(e.exerciseId, Math.max(best.get(e.exerciseId) ?? 0, x[key]));
+      for (const x of e.sets) if (x.done && !x.warmup) best.set(e.exerciseId, Math.max(best.get(e.exerciseId) ?? 0, x[key]));
     }
     for (const [id, value] of best) { if (!result.has(id)) result.set(id, []); result.get(id).push(value); }
   }
