@@ -49,20 +49,37 @@ export function records(data, exerciseId) {
   return result;
 }
 
-/** Sätze pro Muskelgruppe in der Woche von `date`. Nebenmuskeln zählen halb. */
-export function weeklyMuscleSets(data, date = new Date()) {
-  const week = weekKey(date), exercises = exerciseMap(data), result = {};
+/** Zeitraum als [Beginn, Ende). kind: "week" (ab Montag), "month" oder "year"; offset zählt rückwärts, 0 ist der laufende. */
+export function period(kind, offset = 0, date = new Date()) {
+  const d = new Date(date), y = d.getFullYear(), m = d.getMonth(), monday = d.getDate() - ((d.getDay() + 6) % 7);
+  const at = (n) => (kind === "week" ? new Date(y, m, monday - 7 * n) : kind === "month" ? new Date(y, m - n, 1) : new Date(y - n, 0, 1));
+  return [at(offset), at(offset - 1)];
+}
+
+/**
+ * Alles über einen Zeitraum: { count, minutes, sets, volume, muscles{}, exercises: [[id, Anzahl Trainings]] häufigste zuerst }.
+ * Nebenmuskeln zählen als halber Satz, Aufwärmsätze und Cardio nicht als Sätze.
+ */
+export function summary(data, [from, to]) {
+  const known = exerciseMap(data), result = { count: 0, minutes: 0, sets: 0, volume: 0, muscles: {} }, times = new Map();
   for (const w of finished(data)) {
-    if (weekKey(w.startedAt) !== week) continue;
-    for (const entry of w.entries) {
-      const exercise = exercises.get(entry.exerciseId);
-      const count = entry.sets.filter((s) => s.done && !s.warmup).length;
-      if (!exercise || !count) continue;
-      result[exercise.muscle] = (result[exercise.muscle] ?? 0) + count;
-      for (const m of exercise.secondary) result[m] = (result[m] ?? 0) + count / 2;
+    const start = Date.parse(w.startedAt);
+    if (start < from || start >= to) continue;
+    result.count++;
+    result.minutes += (Date.parse(w.endedAt) - start) / 60000;
+    for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
+      const sets = doneSets(w, id), exercise = known.get(id);
+      if (!sets.length) continue;
+      times.set(id, (times.get(id) ?? 0) + 1);
+      result.volume += volume(sets);
+      if (exercise?.muscle === "cardio") continue;
+      result.sets += sets.length;
+      if (!exercise) continue;
+      result.muscles[exercise.muscle] = (result.muscles[exercise.muscle] ?? 0) + sets.length;
+      for (const m of exercise.secondary) result.muscles[m] = (result.muscles[m] ?? 0) + sets.length / 2;
     }
   }
-  return result;
+  return { ...result, exercises: [...times].sort((x, y) => y[1] - x[1]) };
 }
 
 /** Trainings pro Tag eines Monats (month 1-12): { "2026-12-27": [workoutId] }. */
@@ -76,23 +93,6 @@ export function calendar(data, year, month) {
 }
 
 const addDays = (date, n) => { const d = new Date(date); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12); };
-
-/** Trainings je Kalendermonat, neuester zuerst: [{ month: "2026-12", workouts[] neueste zuerst }]. */
-export function months(data) {
-  const result = new Map();
-  for (const w of finished(data).reverse()) {
-    const key = dayKey(w.startedAt).slice(0, 7);
-    result.set(key, [...(result.get(key) ?? []), w]);
-  }
-  return [...result].map(([month, workouts]) => ({ month, workouts }));
-}
-
-/** Anzahl Trainings der letzten n Kalendermonate, ältester zuerst, auch leere: [{ month, count }]. */
-export function monthlyCounts(data, n = 6, date = new Date()) {
-  const counts = new Map(months(data).map((m) => [m.month, m.workouts.length])), d = new Date(date);
-  return Array.from({ length: n }, (_, i) => dayKey(new Date(d.getFullYear(), d.getMonth() - n + 1 + i, 1)).slice(0, 7))
-    .map((month) => ({ month, count: counts.get(month) ?? 0 }));
-}
 
 /** Bester Satz je Training für alle Übungen in einem Durchgang: Map Übung -> Werte, ältester zuerst. */
 export function trends(data) {

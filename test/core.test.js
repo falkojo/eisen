@@ -67,7 +67,8 @@ test("Verlauf und Rekorde", () => {
 });
 
 test("Wochensätze: Woche beginnt Montag, Nebenmuskeln halb", () => {
-  assert.deepEqual(s.weeklyMuscleSets(data(), new Date("2026-12-27T12:00")), { brust: 4, trizeps: 2, schultern: 2, core: 1 });
+  const week = s.summary(data(), s.period("week", 0, new Date("2026-12-27T12:00")));
+  assert.deepEqual(week, { count: 2, minutes: 0, sets: 5, volume: 82.5 * 5 + 640 + 800, muscles: { brust: 4, trizeps: 2, schultern: 2, core: 1 }, exercises: [[B, 2], ["plank", 1]] });
   assert.equal(s.weekKey(new Date("2027-01-01T12:00")), "2026-12-28");
 });
 
@@ -75,7 +76,7 @@ test("Eigene Übungen zählen mit", () => {
   const d = data(), e = m.newExercise({ name: "Meine", muscle: "waden" });
   d.customExercises.push(e);
   d.workouts.push(workout("x", "2026-12-26T10:00", { [e.id]: [set(10, 10)] }));
-  assert.equal(s.weeklyMuscleSets(d, new Date("2026-12-26T12:00")).waden, 1);
+  assert.equal(s.summary(d, s.period("week", 0, new Date("2026-12-26T12:00"))).muscles.waden, 1);
 });
 
 test("Kalender in Ortszeit, ohne offene Trainings", () => {
@@ -89,10 +90,16 @@ test("Wochen in Folge", () => {
   assert.equal(s.weekStreak(data(), new Date("2027-01-05T12:00")), 0);
 });
 
-test("Trainings nach Monat, neueste zuerst, leere Monate in der Übersicht", () => {
+test("Zeiträume: Woche, Monat, Jahr", () => {
+  const now = new Date("2026-03-31T12:00"), days = (k, n) => s.period(k, n, now).map(s.dayKey);
+  assert.deepEqual(days("month", 1), ["2026-02-01", "2026-03-01"]);
+  assert.deepEqual(days("month", 3), ["2025-12-01", "2026-01-01"]);
+  assert.deepEqual(days("week", 0), ["2026-03-30", "2026-04-06"]);
+  assert.deepEqual(days("week", 1), ["2026-03-23", "2026-03-30"]);
+  assert.deepEqual(days("year", 1), ["2025-01-01", "2026-01-01"]);
   const d = data(); d.workouts.push(workout("okt", "2026-10-31T23:30", { [B]: [set(70, 5)] }));
-  assert.deepEqual(s.months(d).map((x) => [x.month, x.workouts.map((w) => w.id)]), [["2026-12", ["b", "a", "sonntag"]], ["2026-10", ["okt"]]]);
-  assert.deepEqual(s.monthlyCounts(d, 3, new Date("2026-12-31T12:00")), [{ month: "2026-10", count: 1 }, { month: "2026-11", count: 0 }, { month: "2026-12", count: 3 }]);
+  const count = (n) => s.summary(d, s.period("month", n, new Date("2026-12-31T12:00"))).count;
+  assert.deepEqual([count(0), count(1), count(2)], [3, 0, 1]);
   assert.deepEqual(s.trends(d).get(B), [70, 80, 82.5]);
   assert.deepEqual(s.trends(d).get("plank"), [60]);
 });
@@ -113,7 +120,7 @@ test("Aufwärmsätze zählen nirgends mit, werden aber vorausgefüllt", () => {
   d.workouts.push(workout("w", "2026-12-26T18:00", { [B]: [warm, set(80, 8)] }));
   assert.deepEqual(s.records(d, B).topWeight.value, 80);
   assert.equal(s.exerciseHistory(d, B)[0].volume, 640);
-  assert.equal(s.weeklyMuscleSets(d, new Date("2026-12-26T12:00")).brust, 1);
+  assert.equal(s.summary(d, s.period("week", 0, new Date("2026-12-26T12:00"))).muscles.brust, 1);
   assert.deepEqual(s.trends(d).get(B), [80]);
   assert.deepEqual(m.newEntry(d, { exerciseId: B }).sets.map((x) => [x.weight, !!x.warmup]), [[300, true], [80, false]]);
   assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);

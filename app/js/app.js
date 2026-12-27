@@ -8,7 +8,7 @@ import { ask, clock, closeSheet, fmt, hideToast, html, icon, lineChart, openShee
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const filter = { q: "", muscle: "" }, statState = { week: 0, month: 0, open: {} };
+const filter = { q: "", muscle: "" }, statState = { kind: "month", offset: 0, metric: "count" }, days = { open: false, month: 0 };
 const DEMO = document.documentElement.dataset.demo !== undefined;
 let picker = null, metric = null, freshId = null, route = {}, trail = [];
 
@@ -28,7 +28,7 @@ function content() {
   const { data } = store, { page, id } = route;
   if (page === "training" && data.active) return views.workout(data, data.active, false);
   if (page === "bearbeiten" && workoutById(id)) return views.workout(data, workoutById(id), true);
-  if (page === "verlauf" && workoutById(id)) return views.history(data, workoutById(id), id === freshId);
+  if (page === "verlauf" && workoutById(id)) return views.history(data, workoutById(id), id === freshId, id === freshId ? "start" : trail.at(-2) ?? "start");
   if (page === "plan" && planById(id)) return views.plan(data, planById(id));
   if (page === "uebungen") return views.exercises(data, filter);
   if (page === "statistik") return views.statistics(data, statState);
@@ -41,10 +41,10 @@ function content() {
     }
   }
   route = { page: "start", id: null };
-  return views.start(data, DEMO);
+  return views.start(data, DEMO, days);
 }
 
-const TAB = { start: "start", plan: "start", einstellungen: "start", uebungen: "uebungen", uebung: "uebungen", statistik: "statistik", verlauf: "statistik" };
+const TAB = { start: "start", plan: "start", einstellungen: "start", uebungen: "uebungen", uebung: "uebungen", statistik: "statistik", verlauf: "start" };
 
 function render() {
   $("view").innerHTML = content();
@@ -196,7 +196,7 @@ function finishTypedSet(el) {
 
 function pickerRow(e) {
   const on = picker.chosen.includes(e.id);
-  return html`<button class="row" data-act="pick" data-id="${e.id}" aria-pressed="${on}"><span><b>${e.name}</b><small>${e.equipment || "Eigene Übung"}</small></span><i class="mark">${on && icon("check")}</i></button>`;
+  return html`<button class="row" data-act="pick" data-id="${e.id}" aria-pressed="${on}"><span><b>${e.name}</b><small>${views.exerciseHint(e)}</small></span><i class="mark">${on && icon("check")}</i></button>`;
 }
 function openPicker(done) {
   picker = { q: "", muscle: "", chosen: [], done };
@@ -281,7 +281,7 @@ const actions = {
   template: ({ id }) => {
     for (const [name, items] of TEMPLATES.find((t) => t.id === id).plans)
       store.data.plans.push(model.newPlan(name, templateItems(items)));
-    closeSheet(); commit(); toast("Pläne angelegt. Tippe einen an, um ihn anzupassen.");
+    closeSheet(); commit(); toast("Pläne hinzugefügt");
   },
   newPlan: () => { const p = model.newPlan("Neuer Plan"); store.data.plans.push(p); store.flush(); go(`plan-${p.id}`); },
   deletePlan: async ({ id }) => {
@@ -309,8 +309,12 @@ const actions = {
   },
   filter: ({ m }) => { filter.muscle = m; for (const b of document.querySelectorAll("#view .chips button")) b.setAttribute("aria-pressed", b.dataset.m === m); searchResults(); },
   metric: ({ m }) => { metric = m; keepScroll(render); },
-  page: ({ key, d }) => { statState[key] = Math.max(0, statState[key] + +d); keepScroll(render); },
-  toggleMonth: ({ m }, el) => { statState.open[m] = el.getAttribute("aria-expanded") !== "true"; keepScroll(render); },
+  statKind: ({ m }) => { statState.kind = m; statState.offset = 0; keepScroll(render); },
+  statMetric: ({ m }) => { statState.metric = m; keepScroll(render); },
+  statPick: ({ n }) => { statState.offset = +n; keepScroll(render); },
+  statPage: ({ d }) => { statState.offset = Math.max(0, statState.offset + +d); keepScroll(render); },
+  foldDays: () => { days.open = !days.open; days.month = 0; keepScroll(render); },
+  dayPage: ({ d }) => { days.month = Math.max(0, days.month + +d); keepScroll(render); },
 
   tick: ({ e, s }) => {
     const w = current(), entry = w.entries[+e], set = entry.sets[+s];
@@ -382,7 +386,7 @@ const actions = {
   },
   deleteWorkout: async ({ id }) => {
     if (!(await ask("Training löschen?", "Es verschwindet auch aus deinen Statistiken.", "Löschen", true))) return;
-    store.data.workouts = store.data.workouts.filter((w) => w.id !== id); store.flush(); go("statistik");
+    store.data.workouts = store.data.workouts.filter((w) => w.id !== id); store.flush(); go("start");
   },
   step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); if (s.repsMax < s.repsMin) s[key === "repsMin" ? "repsMax" : "repsMin"] = s[key]; keepScroll(commit); },
   backup,
@@ -395,13 +399,13 @@ const actions = {
 document.addEventListener("click", (e) => {
   if (e.target === $("sheet")) return closeSheet(); // Tippen neben das Blatt
   const el = e.target.closest("[data-act]");
-  if (el && !el.disabled) actions[el.dataset.act](el.dataset, el);
+  if (el && !el.disabled) actions[el.dataset.act](el.dataset);
 });
 $("sheet").addEventListener("close", () => { picker = null; });
 
 /* ---------- Eingaben (data-in) ---------- */
 
-const searchResults = () => { $("results").innerHTML = html`${views.exerciseRows(store.data, filter, views.exerciseRow(store.data))}`; };
+const searchResults = () => { $("results").innerHTML = html`${views.exerciseRows(store.data, filter, views.exerciseRow)}`; };
 
 const inputs = {
   set: (el) => {
