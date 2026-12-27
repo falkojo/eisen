@@ -23,13 +23,6 @@ export function oneRepMax(weight, reps) {
 
 export const volume = (sets) => sets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
 
-const THINGS = [[150000, "Blauwale"], [42000, "Airbus A320"], [12000, "Linienbusse"], [5000, "Elefanten"], [1500, "Autos"], [250, "Klaviere"]];
-/** Macht bewegtes Gewicht anschaulich: "So viel wie 6 Autos". Leer unter 500 kg. */
-export function comparison(kg) {
-  const thing = THINGS.find(([each]) => kg >= 2 * each);
-  return thing ? `So viel wie ${Math.round(kg / thing[0]).toLocaleString("de-DE")} ${thing[1]}` : "";
-}
-
 const max = (values) => values.reduce((m, v) => (v != null && (m == null || v > m) ? v : m), null);
 
 /** Ein Punkt pro Training, ältestes zuerst: Verlauf einer Übung. */

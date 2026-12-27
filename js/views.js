@@ -163,7 +163,6 @@ export function finishedSummary(data, w) {
   return html`<section class="body first finished"><i class="medal">${icon("check")}</i>
       <h1>${number === 1 ? "Dein erstes Training" : `Dein ${fmt(number)}. Training`}</h1><p>${headline(number, count, data.settings.weekGoal)}</p>
       <dl><div><dt>Dauer</dt><dd>${minutes(w)} <small>Min.</small></dd></div>${moved > 0 && html`<div><dt>Bewegt</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
-      <p>${stats.comparison(moved)}</p>
       <button class="btn primary wide" data-act="go" data-to="start">Fertig</button><button class="link quiet center" data-act="details">Details</button></section>`;
 }
 
@@ -270,7 +269,7 @@ export function statistics(data, { kind, offset, metric }) {
   return html`<section class="body first">${title}
     <div class="segments">${Object.entries(PERIODS).map(([k, name]) => html`<button data-act="statKind" data-m="${k}" aria-pressed="${k === kind}">${name}</button>`)}</div>
     ${pager("statPage", periodName(kind, chosen.range), offset === 0, chosen.range[0], done)}
-    <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b><small>zuvor ${show(before)}</small>${k === "volume" && html`<small>${stats.comparison(sum.volume)}</small>`}</button>`)}</div>
+    <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b><small>zuvor ${show(before)}</small></button>`)}</div>
     <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] && (metric !== "volume" || c === chosen) ? text(c.sum).replace(" kg", "") : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
     ${sum.count > 0 && kind !== "week" && html`<h2>Fortschritt</h2><div class="lines">${sum.exercises.slice(0, 5).filter(([id]) => known.has(id)).map(([id, n]) => exerciseRow(known.get(id), trends.get(id), [`${n}×`, gain(data, known.get(id), chosen.range)].filter(Boolean).join(", ")))}</div>`}
     ${sum.count > 0 && html`<h2>Sätze pro Muskel</h2>
@@ -286,7 +285,7 @@ export function settings(data, persistent) {
     <div class="lines">${stepper("weekGoal", "Trainings pro Woche", "", 1, 1, 7)}
       <label class="row"><span><b>Pause startet nach Eingabe</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
       <label class="row"><span><b>Ton am Pausenende</b></span><input type="checkbox" class="switch" id="sound" data-in="toggle" data-key="sound" ${s.sound ? "checked" : ""}></label></div>
-    <h2>Backup</h2><p class="muted">Deine Daten liegen nur auf diesem Gerät. ${s.lastBackup ? `Letztes Backup ${ago(s.lastBackup)}.` : "Noch kein Backup gesichert."}</p>
+    <h2>Backup</h2>${s.lastBackup && html`<p class="muted">Zuletzt ${ago(s.lastBackup)}</p>`}
     ${!persistent && html`<p class="note">Dieser Browser speichert gerade nichts dauerhaft.</p>`}
     <div class="stack"><button class="btn primary" data-act="backup">Backup sichern</button><label class="btn">Backup einspielen<input type="file" id="restore" data-in="restore" accept=".json,application/json" hidden></label></div>
     <button class="link quiet center" data-act="wipe">Alle Daten löschen</button></section>`;
