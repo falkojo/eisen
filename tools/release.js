@@ -6,7 +6,7 @@ const root = new URL("../app/", import.meta.url);
 export function stamped() {
   const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
     .map((f) => `${f.parentPath ?? f.path}/${f.name}`.replace(/\/+/g, "/").split("/app/").pop())
-    .filter((f) => ![".nojekyll", "sw.js", "fonts/LICENSE.txt"].includes(f)).sort();
+    .filter((f) => ![".nojekyll", "sw.js"].includes(f)).sort();
   const hash = createHash("sha256");
   for (const f of files) hash.update(f).update(readFileSync(new URL(f, root)));
   return readFileSync(new URL("sw.js", root), "utf8")

@@ -15,53 +15,33 @@ const top = (title, back, action = "") => html`<header class="top">
 
 /* ---------- Start ---------- */
 
-// Jedes Training der Woche legt eine Scheibe auf jede Seite der Stange.
-function barbell(count, goal) {
-  const slots = Math.max(count, goal, 1), shown = Math.min(slots, 7), w = shown > 5 ? 13 : 17;
-  const plate = (i, side) => {
-    const x = side < 0 ? 128 - (i + 1) * (w + 3) : 232 + i * (w + 3) + 3, h = 116 - i * (shown > 5 ? 9 : 12);
-    return html`<rect class="${i < count ? "plate" : "ghost"}" style="--i:${i};--from:${side * 60}px" x="${x}" y="${70 - h / 2}" width="${w}" height="${h}" rx="4"/>`;
-  };
-  return html`<svg class="barbell" viewBox="0 0 360 140" role="img" aria-label="${count} von ${goal} Trainings diese Woche">
-    <rect class="steel" x="0" y="66" width="360" height="8" rx="4"/><rect class="sleeve" x="0" y="63" width="128" height="14" rx="3"/><rect class="sleeve" x="232" y="63" width="128" height="14" rx="3"/>
-    <rect class="collar" x="128" y="56" width="8" height="28" rx="2"/><rect class="collar" x="224" y="56" width="8" height="28" rx="2"/>
-    ${Array.from({ length: shown }, (_, i) => [plate(i, -1), plate(i, 1)])}</svg>`;
-}
-
 export function start(data) {
   const now = new Date(), week = stats.weekKey(now), known = exerciseMap(data);
-  const done = stats.finished(data), count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
-  const goal = data.settings.weekGoal, left = goal - count, streak = stats.weekStreak(data, now);
-  const trained = new Set(done.map((w) => stats.dayKey(w.startedAt)));
+  const done = stats.finished(data), goal = data.settings.weekGoal, streak = stats.weekStreak(data, now);
+  const byDay = new Map(done.map((w) => [stats.dayKey(w.startedAt), w.id]));
+  const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
   const [y, m, d] = week.split("-").map(Number);
   const lastOf = (id) => done.findLast((w) => w.planId === id);
-  // Vorschlag: der Plan, der am längsten nicht dran war.
-  const next = data.plans.length > 1 && done.length ? [...data.plans].sort((a, b) => Date.parse(lastOf(a.id)?.startedAt ?? 0) - Date.parse(lastOf(b.id)?.startedAt ?? 0))[0].id : null;
-  return html`<section class="hero">
-      <div class="hero-top"><span>${dateText(now, { weekday: "long", day: "numeric", month: "long" })}</span>
-        <button class="round" data-act="go" data-to="einstellungen" aria-label="Einstellungen">${icon("gear")}</button></div>
-      <h1>${count === 0 ? "Die Stange ist noch leer" : left > 0 ? `Noch ${left} bis zum Wochenziel` : "Wochenziel geschafft"}</h1>
-      ${barbell(count, goal)}
-      <ol class="week">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((name, i) => {
-        const key = stats.dayKey(new Date(y, m - 1, d + i));
-        return html`<li class="${trained.has(key) ? "done" : ""} ${key === stats.dayKey(now) ? "today" : ""}"><span>${name}</span><b>${Number(key.slice(8))}</b></li>`;
+  const when = (p) => { const last = lastOf(p.id); return last ? `Zuletzt ${ago(last.startedAt)}` : "Noch nicht trainiert"; };
+  // Vorne steht der Plan, der am längsten nicht dran war.
+  const [next, ...others] = done.length ? [...data.plans].sort((a, b) => Date.parse(lastOf(a.id)?.startedAt ?? 0) - Date.parse(lastOf(b.id)?.startedAt ?? 0)) : data.plans;
+  const names = (p) => p.items.map((i) => exerciseName(known, i.exerciseId).replace(/ \(.*/, "")).join(", ") || "Noch keine Übungen";
+  return html`<section class="body first home">
+      <div class="head brand"><h1>Duo</h1><div class="tools"><button class="round" data-act="newPlan" aria-label="Neuer Plan">${icon("plus")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Einstellungen">${icon("gear")}</button></div></div>
+      <ol class="week" aria-label="Diese Woche">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((name, i) => {
+        const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
+        return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, Training ansehen">${number}</button>` : html`<b>${number}</b>`}<span>${name}</span></li>`;
       })}</ol>
-      ${streak > 1 && html`<p>${streak} Wochen in Folge trainiert</p>`}
-    </section>
-    <section class="body">
-      ${data.plans.length ? html`<div class="head"><h2>Deine Pläne</h2><button class="link" data-act="newPlan">Neuer Plan</button></div>
-        <div class="stack">${data.plans.map((p) => {
-          const last = lastOf(p.id);
-          return html`<article class="plan ${p.id === next ? "next" : ""}">
-            <button class="plan-main" data-act="go" data-to="plan-${p.id}"><h3>${p.name}</h3>
-              <p>${p.items.length ? p.items.map((i) => exerciseName(known, i.exerciseId).replace(/ \(.*/, "")).join(", ") : "Noch keine Übungen"}</p>
-              <small>${last ? `Zuletzt ${ago(last.startedAt)}, ${minutes(last)} Min.` : "Noch nicht trainiert"}</small></button>
-            <button class="btn ${p.id === next || !next ? "primary" : ""}" data-act="startPlan" data-id="${p.id}" aria-label="${p.name} starten">Start</button></article>`;
-        })}</div>`
-      : html`<div class="head"><h2>Womit willst du anfangen?</h2></div>
-        <div class="stack">${TEMPLATES.map((t) => html`<button class="row card" data-act="template" data-id="${t.id}"><span><b>${t.name}</b><small>${t.hint}</small></span>${icon("plus")}</button>`)}
-          <button class="row card" data-act="newPlan"><span><b>Eigener Plan</b><small>Übungen selbst zusammenstellen</small></span>${icon("plus")}</button></div>`}
-      ${!data.active && html`<button class="btn wide" data-act="startFree">Freies Training starten</button>`}
+      <p class="goal"><span>${count >= goal ? "Wochenziel erreicht" : `${count} von ${goal} Trainings diese Woche`}</span>${streak > 1 && html`<span class="muted">${streak} Wochen in Folge</span>`}</p>
+      ${next ? html`<article class="next"><button class="plan-main" data-act="go" data-to="plan-${next.id}"><small>${when(next)}</small><h2>${next.name}</h2><p>${names(next)}</p></button>
+          <button class="btn ${data.active ? "" : "primary"} wide" data-act="startPlan" data-id="${next.id}">Training starten</button></article>
+        <div class="feed">${others.map((p) => html`<article class="plan"><button class="plan-main" data-act="go" data-to="plan-${p.id}"><h3>${p.name}</h3><small>${when(p)}</small></button>
+          <button class="btn small" data-act="startPlan" data-id="${p.id}" aria-label="${p.name} starten">Starten</button></article>`)}
+          ${!data.active && html`<article class="plan"><div class="plan-main"><h3>Freies Training</h3><small>Ohne festen Plan</small></div><button class="btn small" data-act="startFree" aria-label="Freies Training starten">Starten</button></article>`}</div>`
+      : html`<h2 class="big-title">Womit willst du anfangen?</h2>
+        <div class="feed">${TEMPLATES.map((t) => html`<article class="plan"><div class="plan-main"><h3>${t.name}</h3><small>${t.hint}</small></div><button class="btn small" data-act="template" data-id="${t.id}" aria-label="${t.name} wählen">Wählen</button></article>`)}
+          <article class="plan"><div class="plan-main"><h3>Eigener Plan</h3><small>Übungen selbst zusammenstellen</small></div><button class="btn small" data-act="newPlan" aria-label="Eigenen Plan anlegen">Anlegen</button></article>
+          ${!data.active && html`<article class="plan"><div class="plan-main"><h3>Freies Training</h3><small>Einfach loslegen</small></div><button class="btn small" data-act="startFree" aria-label="Freies Training starten">Starten</button></article>`}</div>`}
     </section>`;
 }
 
@@ -198,9 +178,9 @@ export function statistics(data, state) {
   const pager = (key, label) => html`<div class="pager"><button class="round" data-act="page" data-key="${key}" data-d="1" aria-label="Zurück">${icon("back")}</button><span>${label}</span><button class="round" data-act="page" data-key="${key}" data-d="-1" aria-label="Weiter" ${state[key] === 0 ? "disabled" : ""}>${icon("next")}</button></div>`;
   const monday = stats.weekKey(day).split("-").map(Number);
   return html`<section class="body first"><div class="head big"><h1>Statistik</h1></div>
+    <dl class="profile"><div><dd>${done.length}</dd><dt>${done.length === 1 ? "Training" : "Trainings"}</dt></div><div><dd>${stats.weekStreak(data, now)}</dd><dt>Wochen in Folge</dt></div><div><dd>${fmt(weeks.at(-1).volume / 1000, 1)} t</dd><dt>diese Woche</dt></div></dl>
     <h2>Trainings pro Woche</h2>
     <div class="columns">${weeks.map((w) => html`<div title="${plural(w.count, "Training", "Trainings")}, ${fmt(w.volume, 0)} kg"><b>${w.count}</b><i style="height:${(w.count / most) * 110}px"></i><small>${Number(w.week.slice(8))}.${Number(w.week.slice(5, 7))}.</small></div>`)}</div>
-    <p class="muted">${plural(done.length, "Training", "Trainings")} insgesamt. In dieser Woche ${fmt(weeks.at(-1).volume, 0)} kg bewegt.</p>
     <div class="head"><h2>Sätze pro Muskel</h2>${pager("week", state.week === 0 ? "Diese Woche" : `ab ${monday[2]}.${monday[1]}.`)}</div>
     <div class="bars">${Object.entries(MUSCLES).map(([k, name]) => html`<div><span>${name}</span><div><i style="width:${((sets[k] ?? 0) / max) * 100}%"></i></div><b>${fmt(sets[k] ?? 0)}</b></div>`)}</div>
     <p class="muted">Mittrainierte Muskeln zählen als halber Satz.</p>
