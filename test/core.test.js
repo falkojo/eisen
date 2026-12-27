@@ -31,6 +31,10 @@ test("Übungsliste ist gültig", () => {
   for (const k of Object.keys(MUSCLES)) assert.ok(EXERCISES.some((e) => e.muscle === k), k);
 });
 
+test("Bewegtes Gewicht als Vergleich", () => {
+  assert.deepEqual([0, 499, 500, 2999, 8420, 84200].map(s.comparison), ["", "", "So viel wie 2 Klaviere", "So viel wie 12 Klaviere", "So viel wie 6 Autos", "So viel wie 2 Airbus A320"]);
+});
+
 test("1RM", () => {
   assert.equal(s.oneRepMax(100, 1), 100);
   assert.equal(s.oneRepMax(90, 10), 120);
@@ -113,14 +117,17 @@ test("Höhepunkte: größter Zuwachs zuerst, ab drei Trainings", () => {
   assert.deepEqual(s.highlights(d, new Date("2027-06-01")), []);
 });
 
-test("Vorgaben: Übung vor Einstellungen, Plan vor beidem", () => {
-  const d = m.emptyData(); Object.assign(d.settings, { sets: 4, repsMin: 5, repsMax: 7, restSec: 90 });
-  assert.deepEqual(m.targets(d, B), { sets: 4, repsMin: 5, repsMax: 7, restSec: 90, warmup: 0 });
+test("Vorgaben: Startwerte, eigene Pause, Plan vor beidem", () => {
+  const d = m.emptyData();
+  assert.deepEqual(m.targets(d, B), { sets: 3, repsMin: 8, repsMax: 12, restSec: 120, warmup: 0 });
   assert.equal(m.targets(d, "laufband").sets, 1);
   d.exerciseDefaults[B] = { sets: 2, repsMin: 10, repsMax: 10, restSec: 30, warmup: 1 };
   const free = m.newEntry(d, { exerciseId: B });
   assert.deepEqual([free.sets.length, free.sets.at(-1).reps, free.restSec, free.sets[0].warmup], [3, 10, 30, true]);
+  assert.equal(free.repsMin, undefined); // ohne Plan kein Ziel
   assert.equal(m.newEntry(d, { exerciseId: B, restSec: 200 }).restSec, 200);
+  d.workouts.push(workout("w", "2026-12-20T18:00", { [B]: Array(5).fill(set(80, 8)) }));
+  assert.equal(m.newEntry(d, { exerciseId: B }).sets.length, 5); // so viele wie beim letzten Mal
   assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);
 });
 
@@ -155,14 +162,7 @@ test("Supersätze: verbinden, trennen, verschieben, Reihenfolge der Runden", () 
 test("Daten der ersten Version laden ohne Verlust", () => {
   const old = m.normalize({ version: 1, plans: [{ id: "p", name: "Alt", items: [{ exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180 }] }], workouts: [data().workouts[0]], settings: { weekGoal: 4 } });
   assert.deepEqual(old.plans[0].items[0], { exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180, warmup: 0 });
-  assert.deepEqual([old.workouts.length, old.settings.weekGoal, old.settings.restSec], [1, 4, 120]);
-});
-
-test("Hantelscheiben pro Seite", () => {
-  assert.deepEqual(m.platesPerSide(82.5), [25, 5, 1.25]);
-  assert.deepEqual(m.platesPerSide(20), []);
-  assert.equal(m.platesPerSide(15), null);
-  assert.equal(m.platesPerSide(81), null);
+  assert.deepEqual([old.workouts.length, old.settings.weekGoal, old.settings.autoRest], [1, 4, true]);
 });
 
 test("Backup: hin und zurück gleich, fremde Dateien abgelehnt, Kaputtes bereinigt", () => {

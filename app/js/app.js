@@ -28,7 +28,7 @@ function content() {
   const { data } = store, { page, id } = route;
   if (page === "training" && data.active) return views.workout(data, data.active, false);
   if (page === "bearbeiten" && workoutById(id)) return views.workout(data, workoutById(id), true);
-  if (page === "verlauf" && workoutById(id)) return views.history(data, workoutById(id), id === freshId, id === freshId ? "start" : trail.at(-2) ?? "start");
+  if (page === "verlauf" && workoutById(id)) return id === freshId ? views.finishedSummary(data, workoutById(id)) : views.history(data, workoutById(id), trail.at(-2) ?? "start");
   if (page === "plan" && planById(id)) return views.plan(data, planById(id));
   if (page === "uebungen") return views.exercises(data, filter);
   if (page === "statistik") return views.statistics(data, statState);
@@ -36,7 +36,8 @@ function content() {
   if (page === "uebung") {
     const ex = model.exerciseMap(data).get(id);
     if (ex) {
-      if (!(metric in views.chartMetrics(ex.type))) metric = Object.keys(views.chartMetrics(ex.type))[0];
+      const options = views.chartMetrics(data, ex);
+      if (!(metric in options)) metric = Object.keys(options)[0] ?? null;
       return views.exercise(data, ex, metric, trail.at(-2) ?? "uebungen");
     }
   }
@@ -70,7 +71,7 @@ function navigate() {
   const here = route.id ? `${route.page}-${route.id}` : route.page;
   const seen = trail.lastIndexOf(here);
   trail = seen >= 0 ? trail.slice(0, seen + 1) : [...trail, here];
-  if (route.page !== "verlauf" && route.page !== "bearbeiten" && route.page !== "uebung") freshId = null;
+  if (route.id !== freshId) freshId = null;
   render();
   scrollTo(0, 0);
   wakeLock();
@@ -239,24 +240,23 @@ document.addEventListener("submit", (e) => {
   closeSheet(); commit(); toast("Übung gespeichert");
 });
 
-/* ---------- Menü einer Übung (Training, Plan, Vorgaben) ---------- */
+/* ---------- Menü einer Übung (Training, Plan) ---------- */
 
 let menu = null;
 const menuList = () => (menu.where === "plan" ? planById(route.id).items : current().entries);
 function openMenu(where, item) { menu = { where, item }; drawMenu(); }
 function drawMenu() {
   const { where, item } = menu, known = model.exerciseMap(store.data), ex = known.get(item.exerciseId), name = (x) => known.get(x.exerciseId)?.name ?? "Übung";
-  let steps, list = null;
+  let steps;
   if (where === "entry") {
     const work = model.workSets(item), warm = item.sets.length - work.length;
     steps = [["sets", "Sätze", work.length, work.length > 1 && !work.at(-1).done, work.length < 20],
       route.page === "training" && ["restSec", "Pause", item.restSec ? clock(item.restSec) : "aus", item.restSec > 0, item.restSec < 900],
       ex?.type !== "time" && ["warmup", "Aufwärmsätze", warm, warm > 0 && !item.sets[warm - 1].done, warm < 5]].filter(Boolean);
   } else steps = views.targetSteps(item, ex);
-  if (where !== "defaults") list = menuList();
-  const i = list?.indexOf(item), next = list?.[i + 1];
-  const content = views.itemMenu({ title: where === "defaults" ? "Meine Vorgaben" : name(item), steps, remove: !!list,
-    link: next ? { name: name(next), on: model.isLinked(list, i) } : null, move: list?.length > 1 ? { up: i > 0, down: i < list.length - 1 } : null });
+  const list = menuList(), i = list.indexOf(item), next = list[i + 1];
+  const content = views.itemMenu({ title: name(item), steps,
+    link: next ? { name: name(next), on: model.isLinked(list, i) } : null, move: list.length > 1 ? { up: i > 0, down: i < list.length - 1 } : null });
   if ($("sheet").open) $("sheet").innerHTML = content; else openSheet(content);
 }
 function stepMenu(key, d) {
@@ -275,8 +275,7 @@ function stepMenu(key, d) {
   item[key] = Math.max(key === "sets" || key.startsWith("reps") ? step : 0, d > 0 ? (Math.floor(item[key] / step) + 1) * step : (Math.ceil(item[key] / step) - 1) * step);
   if (item.repsMax < item.repsMin) item[key === "repsMin" ? "repsMax" : "repsMin"] = item[key];
   if (where === "plan") return;
-  const { exerciseId, ...values } = item;
-  if (where === "defaults") { data.exerciseDefaults[exerciseId] = values; return; }
+  const { exerciseId } = item;
   // Eine Pause, die im Training geändert wird, gilt auch beim nächsten Mal.
   const planned = planById(current().planId)?.items.find((x) => x.exerciseId === exerciseId);
   if (planned) planned.restSec = item.restSec;
@@ -321,9 +320,9 @@ const actions = {
   closeSheet: () => { closeSheet(); },
   startPlan: ({ id }) => begin(planById(id)),
   startFree: () => begin(null),
-  templates: () => openSheet(views.templateList()),
   addPlan: () => openSheet(views.planSources()),
   templateInfo: ({ id }) => openSheet(views.templateInfo(store.data, TEMPLATES.find((t) => t.id === id))),
+  details: () => { freshId = null; render(); scrollTo(0, 0); },
   loadDemo: async () => { store.replaceAll((await import("./demo.js")).demoData()); render(); scrollTo(0, 0); toast("Beispieldaten geladen"); },
   template: ({ id }) => {
     for (const [name, items] of TEMPLATES.find((t) => t.id === id).plans)
@@ -336,7 +335,6 @@ const actions = {
     store.data.plans = store.data.plans.filter((p) => p.id !== id); store.flush(); go("start");
   },
   planMenu: ({ i }) => openMenu("plan", planById(route.id).items[+i]),
-  defaultsMenu: () => openMenu("defaults", { exerciseId: route.id, ...model.targets(store.data, route.id) }),
   pickForPlan: () => openPicker((ids) => { planById(route.id).items.push(...ids.map((exerciseId) => ({ exerciseId, ...model.targets(store.data, exerciseId) }))); }),
   pickForWorkout: () => openPicker((exerciseIds) => {
     const w = current(), at = new Date(w.startedAt);
@@ -414,7 +412,7 @@ const actions = {
     if (!(await ask("Training löschen?", "Es verschwindet auch aus deinen Statistiken.", "Löschen", true))) return;
     store.data.workouts = store.data.workouts.filter((w) => w.id !== id); store.flush(); go("start");
   },
-  step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); if (s.repsMax < s.repsMin) s[key === "repsMin" ? "repsMax" : "repsMin"] = s[key]; keepScroll(commit); },
+  step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); keepScroll(commit); },
   backup,
   wipe: async () => {
     if (!(await ask("Alle Daten löschen?", "Pläne, Trainings und eigene Übungen werden von diesem Gerät entfernt. Ohne Backup sind sie weg.", "Alles löschen", true))) return;
@@ -441,12 +439,9 @@ const inputs = {
     set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value) * (key === "seconds" ? views.timeUnit(ex) : 1));
     // Folgende offene Sätze mit demselben Wert ziehen mit.
     entry.sets.forEach((x, i) => { if (i > +s && !x.done && !x.warmup === !set.warmup && x[key] === old) { x[key] = set[key]; const other = $(`f-${e}-${i}-${key}`); if (other) other.value = el.value; } });
-    const load = $(`load-${e}`);
-    load.innerHTML = views.entryPlates(store.data, entry, ex);
   },
   menuLink: () => { const list = menuList(); model.toggleLink(list, list.indexOf(menu.item)); keepScroll(commit); drawMenu(); },
   planName: (el) => { planById(route.id).name = el.value.trim() || "Plan"; },
-  note: (el) => { const v = el.value.trim(); if (v) store.data.exerciseNotes[el.dataset.id] = v; else delete store.data.exerciseNotes[el.dataset.id]; },
   toggle: (el) => { store.data.settings[el.dataset.key] = el.checked; },
   search: (el) => { filter.q = el.value; searchResults(); },
   pickSearch: (el) => { picker.q = el.value; pickResults(); },

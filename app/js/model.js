@@ -12,7 +12,9 @@ import { EXERCISES, MUSCLES } from "./exercises.js";
 
 const uid = () => globalThis.crypto.randomUUID();
 
-export const DEFAULT_SETTINGS = { weekGoal: 3, barWeight: 20, sound: true, lastBackup: null, autoRest: true, sets: 3, repsMin: 8, repsMax: 12, restSec: 120 };
+export const DEFAULT_SETTINGS = { weekGoal: 3, sound: true, lastBackup: null, autoRest: true };
+/** Startwerte einer Übung, bis im Plan oder Training etwas anderes eingestellt wird. */
+const START = { sets: 3, repsMin: 8, repsMax: 12, restSec: 120, warmup: 0 };
 
 export const emptyData = () => ({
   version: 1, customExercises: [], exerciseNotes: {}, exerciseDefaults: {}, plans: [], workouts: [], active: null,
@@ -75,16 +77,16 @@ export const newExercise = ({ name, muscle, secondary = [], equipment = "", type
 
 export const newPlan = (name, items = []) => ({
   id: uid(), name,
-  items: items.map((i) => ({ sets: 3, repsMin: 8, repsMax: 12, restSec: 120, warmup: 0, ...i })),
+  items: items.map((i) => ({ ...START, ...i })),
 });
 
-/** Vorgaben einer Übung: eigene Werte der Übung, sonst die allgemeinen aus den Einstellungen. */
+/** Vorgaben einer Übung: eigene Werte der Übung, sonst die Startwerte. */
 export function targets(data, exerciseId) {
-  const own = data.exerciseDefaults[exerciseId], ex = exerciseMap(data).get(exerciseId), s = data.settings;
+  const own = data.exerciseDefaults[exerciseId], ex = exerciseMap(data).get(exerciseId);
   if (own) return { ...own };
   if (ex?.muscle === "cardio") return { sets: 1, repsMin: 1200, repsMax: 1200, restSec: 0, warmup: 0 };
-  if (ex?.type === "time") return { sets: s.sets, repsMin: 30, repsMax: 60, restSec: s.restSec, warmup: 0 };
-  return { sets: s.sets, repsMin: s.repsMin, repsMax: s.repsMax, restSec: s.restSec, warmup: 0 };
+  if (ex?.type === "time") return { ...START, repsMin: 30, repsMax: 60 };
+  return { ...START };
 }
 
 /** Erledigte Sätze der Übung aus dem letzten abgeschlossenen Training, sonst []. */
@@ -154,13 +156,13 @@ export function startWorkout(data, plan = null, now = new Date()) {
 
 /** Übung für ein laufendes Training, vorausgefüllt. `item` wie in einem Plan, Fehlendes kommt aus den Vorgaben. */
 export function newEntry(data, item, now = new Date()) {
-  const own = data.exerciseDefaults[item.exerciseId], lastWarm = lastSets(data, item.exerciseId, now.getTime(), true);
+  const lastWarm = lastSets(data, item.exerciseId, now.getTime(), true);
   const last = lastSets(data, item.exerciseId, now.getTime()), want = { ...targets(data, item.exerciseId), ...item };
   const isTime = exerciseMap(data).get(item.exerciseId)?.type === "time";
   return {
     exerciseId: item.exerciseId, restSec: want.restSec, note: "", ...(item.group && { group: item.group }),
-    repsMin: want.repsMin, repsMax: want.repsMax,
-    sets: [...Array.from({ length: item.warmup ?? own?.warmup ?? lastWarm.length }, (_, i) => warmupSet(lastWarm[i])), ...Array.from({ length: item.sets ?? own?.sets ?? (last.length || want.sets) }, (_, i) => {
+    ...(item.repsMin && { repsMin: want.repsMin, repsMax: want.repsMax }), // Ein Ziel gibt es nur aus einem Plan.
+    sets: [...Array.from({ length: item.warmup ?? (last.length ? lastWarm.length : want.warmup) }, (_, i) => warmupSet(lastWarm[i])), ...Array.from({ length: item.sets ?? (last.length || want.sets) }, (_, i) => {
       const l = last[i] ?? last.at(-1);
       return {
         weight: l?.weight ?? 0, reps: isTime ? 0 : l?.reps ?? want.repsMin,
@@ -178,12 +180,3 @@ export const finishWorkout = (workout, now = new Date()) => ({
   ...workout, endedAt: now.toISOString(),
   entries: tidyGroups(workout.entries.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length)),
 });
-
-/** Hantelscheiben pro Seite, größte zuerst. null, wenn das Gewicht nicht aufgeht. */
-export function platesPerSide(weight, bar = 20) {
-  let rest = (weight - bar) / 2;
-  if (rest < 0) return null;
-  const plates = [];
-  for (const p of [25, 20, 15, 10, 5, 2.5, 1.25]) while (rest >= p) { plates.push(p); rest -= p; }
-  return rest === 0 ? plates : null;
-}
