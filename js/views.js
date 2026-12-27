@@ -57,7 +57,7 @@ export function start(data, demo, days) {
   const now = new Date(), week = stats.weekKey(now), done = stats.finished(data), streak = stats.weekStreak(data, now);
   const byDay = new Map(done.map((w) => [stats.dayKey(w.startedAt), w.id]));
   const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
-  const [y, m, d] = week.split("-").map(Number);
+  const [y, m, d] = week.split("-").map(Number), starred = data.plans.filter((p) => !p.offHome);
   return html`<section class="body first home">
       <div class="head brand"><h1>Duo</h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
       <div class="hero"><h2>${headline(done.length, count, data.settings.weekGoal, streak)}</h2>${streak > 1 && html`<p>${icon("flame")}${streak} weeks in a row</p>`}</div>
@@ -65,8 +65,8 @@ export function start(data, demo, days) {
         const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
         return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<b>${number}</b>`}<span>${name}</span></li>`;
       })}</ol>
-      ${!data.plans.length && html`<button class="btn primary wide" data-act="go" data-to="trainings">Create workout</button>`}
-      <div class="plans">${data.plans.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Empty workout</b></span></button></div></div>
+      ${!starred.length && html`<button class="btn primary wide" data-act="go" data-to="trainings">${data.plans.length ? "Choose workout" : "Create workout"}</button>`}
+      <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Empty workout</b></span></button></div></div>
       ${done.length > 0 && weekCard(data, now)}
       ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
       ${demo && !done.length && html`<button class="link center" data-act="loadDemo">Load sample data</button>`}
@@ -106,7 +106,7 @@ export function calendar(data, back) {
 const areaHead = (page, act, label) => html`<div class="head big"><nav class="area">${[["trainings", "Workouts"], ["uebungen", "Exercises"]].map(([to, name]) => html`<a href="#${to}" ${to === page ? 'aria-current="page"' : ""}>${name}</a>`)}</nav><button class="round solid" data-act="${act}" aria-label="${label}">${icon("plus")}</button></div>`;
 
 export const trainings = (data) => html`<section class="body first">${areaHead("trainings", "newPlan", "New workout")}
-  ${data.plans.length > 0 && html`<div class="lines">${data.plans.map((p) => html`<button class="row" data-act="go" data-to="plan-${p.id}"><span><b>${p.name}</b><small>${plural(p.items.length, "exercise", "exercises")}</small></span>${icon("next")}</button>`)}</div>`}
+  ${data.plans.length > 0 && html`<div class="lines">${data.plans.map((p) => html`<div class="with-star"><button class="row" data-act="go" data-to="plan-${p.id}"><span><b>${p.name}</b><small>${plural(p.items.length, "exercise", "exercises")}</small></span></button><button class="star" data-act="star" data-id="${p.id}" aria-pressed="${!p.offHome}" aria-label="Show ${p.name} on Home">${icon("star")}</button></div>`)}</div>`}
   <h2>Suggestions</h2><div class="lines">${TEMPLATES.map((t) => html`<button class="row" data-act="templateInfo" data-id="${t.id}"><span><b>${t.name}</b><small>${t.hint}</small></span>${icon("next")}</button>`)}</div>
 </section>`;
 
@@ -147,14 +147,14 @@ function entryCard(data, known, workout, entry, e, editing) {
 export function workout(data, w, editing) {
   const known = exerciseMap(data), sets = w.entries.flatMap((e) => e.sets), done = sets.filter((s) => s.done).length;
   return html`<header class="top live"><button class="round" data-act="go" data-to="${editing ? `verlauf-${w.id}` : "start"}" aria-label="Back">${icon("back")}</button>
-      <div><h1>${w.name}</h1>${editing ? html`<span>${dateText(w.startedAt)}</span>` : html`<span><span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>${w.entries.length > 0 && html`${icon("timer")}<span id="rest-now">${restText(restOf(w.entries, currentEntry(w)))}</span>`}</span>`}</div>
-      ${w.entries.length > 0 && html`<button class="round" data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button>`}
+      <div><h1>${w.name}</h1>${editing ? html`<span>${dateText(w.startedAt)}</span>` : html`<span><span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span></span>`}</div>
+      ${!editing && w.entries.length > 0 && html`<button class="rest-pill" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon("timer")}<span id="rest-now">${restText(restOf(w.entries, currentEntry(w)))}</span></button>`}
+      <button class="round" data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button>
       <button class="btn primary" data-act="${editing ? "editDone" : "finish"}">${editing ? "Done" : "Finish"}</button>
       <i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i></header>
     <section class="body">${!w.entries.length && html`<p class="empty">No exercises yet</p>`}
       ${w.entries.map((entry, e) => entryCard(data, known, w, entry, e, editing))}
-      <button class="btn wide" data-act="pickForWorkout">Add exercises</button>
-      ${!editing && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}</section>`;
+      <button class="btn wide" data-act="pickForWorkout">Add exercises</button></section>`;
 }
 
 const RECORD = { topWeight: "Heaviest weight", topReps: "Most reps", topSeconds: "Longest time" };
@@ -194,7 +194,7 @@ export function history(data, w, back) {
 /** Liste mit Griffen zum Verschieben. Supersätze sind ein eigener Block mit eigenem Griff, siehe sort.js. */
 function sorter(items, known, row) {
   const grip = (name) => html`<button class="grip" aria-label="Move ${name}">${icon("grip")}</button>`;
-  const one = (item, i) => html`<div class="sort" data-i="${i}">${row(item, i)}${grip(exerciseName(known, item.exerciseId))}</div>`, blocks = [];
+  const one = (item, i) => html`<div class="sort" data-i="${i}"><i class="bin">${icon("trash")}</i>${row(item, i)}${grip(exerciseName(known, item.exerciseId))}</div>`, blocks = [];
   for (let i = 0; i < items.length; i++) {
     const from = i;
     while (isLinked(items, i)) i++;
@@ -206,10 +206,18 @@ function sorter(items, known, row) {
 
 /** Das Menü des Trainings: Timer für die aktuelle Übung und alle Übungen zum Antippen und Verschieben. */
 export function workoutMenu(data, w, live) {
-  const known = exerciseMap(data), now = live && currentEntry(w), rest = now && restOf(w.entries, now);
-  return html`<div class="head"><h2>${w.name}</h2><button class="round tick-done" data-act="closeSheet" aria-label="Done">${icon("check")}</button></div>
-    ${now && html`<h3>Rest</h3><p class="muted">${exerciseName(known, now.exerciseId)}</p>${wheel("now", rest)}`}
-    <h3>Exercises</h3>${sorter(w.entries, known, (item, i) => html`<button class="row" data-act="entryMenu" data-e="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${plural(workSets(item).length, "set", "sets")}${live && item.restSec > 0 && `, Rest ${clock(item.restSec)}`}</small></span></button>`)}`;
+  const known = exerciseMap(data);
+  return html`<div class="head"><h2>${w.name}</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
+    ${sorter(w.entries, known, (item, i) => html`<button class="row" data-act="entryMenu" data-e="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${plural(workSets(item).length, "set", "sets")}${live && item.restSec > 0 && `, Rest ${clock(item.restSec)}`}</small></span></button>`)}
+    <button class="btn wide" data-act="pickForWorkout">Add exercises</button>
+    ${live && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}`;
+}
+
+/** Das Drehrad hinter der Pausenzeit, für die Übung, die gerade dran ist. */
+export function restSheet(data, w) {
+  const now = currentEntry(w);
+  return html`<div class="head"><div><h2>Rest</h2><p class="muted">${exerciseName(exerciseMap(data), now.exerciseId)}</p></div><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
+    ${wheel("now", restOf(w.entries, now))}`;
 }
 
 export function plan(data, p, back) {
@@ -295,7 +303,7 @@ export function statistics(data, { kind, offset, metric }) {
   return html`${top("Stats", "start")}<section class="body">
     <div class="segments">${Object.entries(PERIODS).map(([k, name]) => html`<button data-act="statKind" data-m="${k}" aria-pressed="${k === kind}">${name}</button>`)}</div>
     ${pager("statPage", periodName(kind, chosen.range, offset), offset === 0, chosen.range[0], done)}
-    <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b><small>prev. ${show(before)}</small></button>`)}</div>
+    <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b>${before.count > 0 && html`<small>prev. ${show(before)}</small>`}</button>`)}</div>
     <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range, c.n)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] && (metric !== "volume" || c === chosen) ? text(c.sum).replace(" kg", "") : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
     ${sum.count > 0 && html`<h2>Sets per muscle</h2>
     <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / topSets) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>`}</section>`;
