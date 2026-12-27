@@ -4,9 +4,9 @@
   --bg: #0a0c10; --card: #161a21; --field: #222831; --line: #20252e; --ink: #f1f5f9; --soft: #98a3b3;
   --danger: #ff8080;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
-  /* Icons von vor dem 27.12.2026 lassen die Seite unter der Uhr beginnen. iOS 26 zeichnet dort eine Unschärfe, die rund 35 px
-     weiter reicht und sich nicht abschalten lässt, also beginnt der Inhalt erst darunter. Neue Icons haben oben keinen Abstand (0). */
-  --top: calc(var(--safe-t) + min(32px, var(--safe-t)));
+  /* Icons von vor dem 27.12.2026 lassen die Seite unter der Uhr beginnen. iOS 26 zeichnet dort eine Unschärfe, die bis etwa 90 px
+     reicht und sich nicht abschalten lässt. Schrift muss darunter beginnen, daher min(…, var(--safe-t)) in den
+     Kopfzeilen, je nach Aufbau der kleinste Abstand dafür. Neue Icons haben oben keinen sicheren Bereich, dann fällt er weg. */
 }
 /* Farbe aus den Einstellungen. Alle haben ähnliche Helligkeit und Sättigung wie das Eisblau (OKLCH), nur einen anderen Farbton.
    --ice heißt so, weil Eisblau die erste war. Die Punkte zur Auswahl tragen dasselbe Attribut und zeigen so ihre eigene Farbe. */
@@ -33,7 +33,7 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 #status { position: fixed; inset: 0 0 auto; z-index: 4; height: max(12px, var(--safe-t)); background: var(--bg) }
 #view, #dock, .top { max-width: 640px; margin-inline: auto }
 #view { padding-bottom: calc(140px + var(--safe-b)) } .resting #view { padding-bottom: calc(190px + var(--safe-b)) }
-.body { padding: 18px 20px 0; display: grid; gap: 14px } .body.first { padding-top: calc(12px + var(--top)) }
+.body { padding: 18px 20px 0; display: grid; gap: 14px } .body.first { padding-top: calc(12px + var(--safe-t) + min(16px, var(--safe-t))) }
 .body > h2, .body > .head:not(:first-child) { margin-top: 22px } #results, #pick-results { display: grid; gap: 6px } #results h2:not(:first-child), #pick-results h2:not(:first-child) { margin-top: 22px }
 .stack { display: grid; gap: 10px } .head { display: flex; align-items: center; justify-content: space-between; gap: 10px } .big { min-height: 44px } .area { display: flex; gap: 18px } .area a { min-height: 44px; display: flex; align-items: center; font-size: 26px; font-weight: 700; letter-spacing: -.03em; color: #5d6877; text-decoration: none } .area [aria-current] { color: var(--ink) } .lead { color: var(--soft) }
 .empty { padding: 40px 0; color: var(--soft); text-align: center } .note { padding: 10px 14px; border-radius: 12px; background: var(--card); font-size: 15px }
@@ -65,8 +65,8 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 
 
 /* Kopfzeile und Training */
-.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: calc(4px + var(--top)) 10px 4px; background: var(--bg) } .top h1 { font-size: 17px; text-align: center; letter-spacing: -.01em }
-.live { border-bottom: 2px solid var(--line); padding-block: calc(6px + var(--top)) 8px; padding-right: 20px } .live > div { flex: 1 } .live h1 { text-align: start } .live span { color: var(--soft); font-size: 14px } .live .btn { min-height: 44px; background: none; color: var(--ice); padding-inline: 8px; margin-right: -8px } .progress { position: absolute; left: 0; bottom: -2px; height: 2px; background: var(--ice); transition: width .3s }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: calc(4px + var(--safe-t) + min(12px, var(--safe-t))) 10px 4px; background: var(--bg) } .top h1 { font-size: 17px; text-align: center; letter-spacing: -.01em }
+.live { border-bottom: 2px solid var(--line); padding-block: calc(6px + var(--safe-t) + min(20px, var(--safe-t))) 8px; padding-right: 20px } .live > div { flex: 1 } .live h1 { text-align: start } .live span { color: var(--soft); font-size: 14px } .live .btn { min-height: 44px; background: none; color: var(--ice); padding-inline: 8px; margin-right: -8px } .progress { position: absolute; left: 0; bottom: -2px; height: 2px; background: var(--ice); transition: width .3s }
 .entry { display: grid; gap: 4px; padding-bottom: 14px } .entry + .entry { border-top: 1px solid var(--line); padding-top: 16px } .entry h2 { font-size: 23px; hyphens: auto; overflow-wrap: anywhere; letter-spacing: -.03em } .entry .round { margin-right: -10px; color: var(--soft) } .title { flex: 1; min-height: 44px } .entry .tools { margin: 0 } .entry .tools .round { width: 40px }
 .sets { display: grid; margin-top: 6px } .labels, .set { display: grid; grid-template-columns: 26px minmax(66px, 1fr) 80px 66px 48px; gap: 8px; align-items: center } .time .labels, .time .set { grid-template-columns: 26px 1fr 100px 48px }
 .labels { font-size: 13px; color: var(--soft); text-align: center; padding-bottom: 4px } .labels span:nth-child(-n + 2), .set span { text-align: start } .labels span:first-child { font-size: 0 } .set { min-height: 58px } .set > b { font-weight: 500; color: var(--soft) }
