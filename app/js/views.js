@@ -56,28 +56,26 @@ export function start(data, demo, days) {
   const byDay = new Map(done.map((w) => [stats.dayKey(w.startedAt), w.id]));
   const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
   const [y, m, d] = week.split("-").map(Number);
-  const planRow = (act, id, name, hint) => html`<div class="plan"><button class="go" data-act="${act}" data-id="${id}" aria-label="${name} starten"><i>${icon("play")}</i><span><b>${name}</b>${hint && html`<small>${hint}</small>`}</span></button>${id && html`<button class="round" data-act="go" data-to="plan-${id}" aria-label="${name} bearbeiten">${icon("more")}</button>`}</div>`;
-  const when = (p) => { const last = done.findLast((w) => w.planId === p.id); return last ? `Zuletzt ${ago(last.startedAt)}` : plural(p.items.length, "Übung", "Übungen"); };
   return html`<section class="body first home">
-      <div class="head brand"><h1>Duo</h1><div class="bubbles"><button class="round" data-act="go" data-to="einstellungen" aria-label="Einstellungen">${icon("gear")}</button><button class="round" data-act="calendar" aria-label="Kalender">${icon("calendar")}</button><button class="round" data-act="addPlan" aria-label="Neuer Plan">${icon("plus")}</button></div></div>
+      <div class="head brand"><h1>Duo</h1><div class="bubbles"><button class="round" data-act="go" data-to="einstellungen" aria-label="Einstellungen">${icon("gear")}</button><button class="round" data-act="calendar" aria-label="Kalender">${icon("calendar")}</button><button class="round" data-act="startList" aria-label="Training starten">${icon("plus")}</button></div></div>
       <div class="hero"><h2>${headline(done.length, count, data.settings.weekGoal, streak)}</h2>${streak > 1 && html`<p>${icon("flame")}${streak} Wochen in Folge</p>`}</div>
       <ol class="week" aria-label="Diese Woche">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((name, i) => {
         const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
         return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, Training ansehen">${icon("check")}</button>` : html`<b>${number}</b>`}<span>${name}</span></li>`;
       })}</ol>
-      ${data.plans.length ? html`<div class="plans">${data.plans.map((p) => planRow("startPlan", p.id, p.name, when(p)))}${planRow("startFree", "", "Ohne Plan", "")}</div>`
-      : html`<div class="stack"><button class="btn primary wide" data-act="startFree">Training starten</button><button class="btn wide" data-act="addPlan">Plan erstellen</button></div>`}
-      ${highlight(data, now)}
+      ${data.plans.length ? html`<div class="plans">${data.plans.map((p) => startRow(data, p))}</div>`
+      : html`<div class="stack"><button class="btn primary wide" data-act="go" data-to="trainings">Training erstellen</button><button class="btn wide" data-act="startFree">Freies Training starten</button></div>`}
+      ${done.length > 0 && weekCard(data, now)}
       ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
       ${demo && !done.length && html`<button class="link center" data-act="loadDemo">Beispieldaten laden</button>`}
     </section>`;
 }
 
-/** Eine Übung mit deutlichem Zuwachs, jeden Tag eine andere aus den besten fünf. */
-function highlight(data, now) {
-  const best = stats.highlights(data, now), pick = best[Math.floor(now / 864e5) % best.length];
-  if (!pick) return "";
-  return html`<button class="highlight" data-act="go" data-to="uebung-${pick.id}"><span><small>${exerciseMap(data).get(pick.id).name}</small><b>+${fmt(pick.plus)} kg</b><small>seit ${dateText(pick.since, { day: "numeric", month: "long" })}</small></span>${sparkline(pick.values)}</button>`;
+/** Die laufende Woche in Zahlen, ein Tipp öffnet die ganze Statistik. */
+function weekCard(data, now) {
+  const sum = stats.summary(data, stats.period("week", 0, now));
+  return html`<button class="card" data-act="statistics"><span><b>Statistik</b><small>Diese Woche</small>${icon("next")}</span>
+    <span>${["count", "minutes", "volume"].map((k) => html`<span><small>${FIGURES[k][0]}</small><b>${FIGURES[k][1](sum)}</b></span>`)}</span></button>`;
 }
 
 /** Monatszeilen mit Anzahl, zum Aufklappen. */
@@ -101,17 +99,30 @@ export function calendar(data, back) {
     })}</div><p class="count">${count}×</p>`;
 }
 
-const templateRows = () => TEMPLATES.map((t) =>
-  html`<button class="row" data-act="templateInfo" data-id="${t.id}"><span><b>${t.name}</b><small>${t.hint}</small></span>${icon("next")}</button>`);
-export const planSources = () => html`<h2>Neuer Plan</h2><div class="lines"><button class="row" data-act="newPlan"><span><b>Eigener Plan</b></span>${icon("next")}</button>${templateRows()}</div>`;
+/* ---------- Trainings und Übungen: ein Bereich zum Erstellen und Anpassen ---------- */
+
+const areaHead = (page, act, label) => html`<div class="head big"><nav class="area">${[["trainings", "Trainings"], ["uebungen", "Übungen"]].map(([to, name]) => html`<a href="#${to}" ${to === page ? 'aria-current="page"' : ""}>${name}</a>`)}</nav><button class="round solid" data-act="${act}" aria-label="${label}">${icon("plus")}</button></div>`;
+
+export const trainings = (data) => html`<section class="body first">${areaHead("trainings", "newPlan", "Neues Training")}
+  ${data.plans.length ? html`<div class="lines">${data.plans.map((p) => html`<button class="row" data-act="go" data-to="plan-${p.id}"><span><b>${p.name}</b><small>${plural(p.items.length, "Übung", "Übungen")}</small></span>${icon("next")}</button>`)}</div>`
+  : html`<button class="btn primary wide" data-act="newPlan">Neues Training</button>`}
+  <h2>Vorschläge</h2><div class="lines">${TEMPLATES.map((t) => html`<button class="row" data-act="templateInfo" data-id="${t.id}"><span><b>${t.name}</b><small>${t.hint}</small></span>${icon("next")}</button>`)}</div>
+  ${data.plans.length > 0 && html`<button class="link quiet center" data-act="startFree">Freies Training starten</button>`}</section>`;
+
+/** Eigenes Training mit Startknopf, auf der Startseite und hinter dem Plus. */
+const startRow = (data, p) => {
+  const last = stats.finished(data).findLast((w) => w.planId === p.id);
+  return html`<div class="plan"><button class="go" data-act="startPlan" data-id="${p.id}" aria-label="${p.name} starten"><i>${icon("play")}</i><span><b>${p.name}</b><small>${last ? `Zuletzt ${ago(last.startedAt)}` : plural(p.items.length, "Übung", "Übungen")}</small></span></button></div>`;
+};
+export const startList = (data) => html`<h2>Training starten</h2>${data.plans.map((p) => startRow(data, p))}`;
 
 export function templateInfo(data, t) {
   const known = exerciseMap(data);
   return html`<h2>${t.name}</h2><p>${t.hint}</p>
     ${t.plans.map(([name, items]) => html`<h3>${name}</h3><ul class="preview">${items.map(([id, sets, from, to]) => html`<li><span>${exerciseName(known, id)}</span><small>${sets} × ${from} bis ${to}</small></li>`)}</ul>`)}
-    <details><summary>Studien dazu</summary><p>${t.why} Belegt sind die einzelnen Bausteine. Dass genau dieser Plan der beste ist, hat keine Studie geprüft.</p>
+    <details><summary class="month">Studien</summary><p>${t.why} Belegt sind die einzelnen Bausteine. Dass genau diese Zusammenstellung die beste ist, hat keine Studie geprüft.</p>
     <ul class="sources">${t.sources.map(([label, url]) => html`<li><a href="${url}" target="_blank" rel="noopener">${label}</a></li>`)}</ul></details>
-    <div class="stack stick"><button class="btn primary" data-act="template" data-id="${t.id}">Pläne hinzufügen</button></div>`;
+    <div class="stack stick"><button class="btn primary" data-act="template" data-id="${t.id}">Hinzufügen</button></div>`;
 }
 
 /* ---------- Training ---------- */
@@ -143,8 +154,8 @@ export function workout(data, w, editing) {
       <i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i></header>
     <section class="body">${!w.entries.length && html`<p class="empty">Noch keine Übungen</p>`}
       ${w.entries.map((entry, e) => entryCard(data, known, w, entry, e, editing))}
-      <button class="btn wide" data-act="pickForWorkout">Übung hinzufügen</button>
-      ${!editing && html`<button class="link quiet center" data-act="discard">Training verwerfen</button>`}</section>`;
+      <button class="btn wide" data-act="pickForWorkout">Übungen hinzufügen</button>
+      ${!editing && html`<button class="link quiet center" data-act="discard">Training löschen</button>`}</section>`;
 }
 
 const RECORD = { topWeight: "Höchstes Gewicht", topReps: "Meiste Wiederholungen", topSeconds: "Längste Zeit" };
@@ -176,17 +187,17 @@ export function history(data, w, back) {
       <button class="link quiet center" data-act="deleteWorkout" data-id="${w.id}">Training löschen</button></section>`;
 }
 
-/* ---------- Plan ---------- */
+/* ---------- Eigenes Training bearbeiten ---------- */
 
-export function plan(data, p) {
+export function plan(data, p, back) {
   const known = exerciseMap(data);
-  return html`${top("Plan", "start")}
+  return html`${top("Training", back)}
     <section class="body"><label class="field">Name<input id="plan-name" data-in="planName" value="${p.name}" maxlength="40" autocomplete="off"></label>
       ${p.items.length > 0 && html`<div class="items">${p.items.map((item, i) => { const linked = isLinked(p.items, i), linkedUp = isLinked(p.items, i - 1); return html`<button class="row ${linked || linkedUp ? "linked" : ""} ${linkedUp ? "joined" : ""}" data-act="planMenu" data-i="${i}">
         <span>${linked && !linkedUp && html`<small class="super">${icon("link")}Supersatz</small>`}<b>${exerciseName(known, item.exerciseId)}</b><small>${targetText(item, known.get(item.exerciseId))}</small></span>${icon("more")}</button>`; })}</div>`}
       <button class="btn wide" data-act="pickForPlan">Übungen hinzufügen</button>
       ${p.items.length > 0 && html`<button class="btn primary wide" data-act="startPlan" data-id="${p.id}">Training starten</button>`}
-      <button class="link quiet center" data-act="deletePlan" data-id="${p.id}">Plan löschen</button></section>`;
+      <button class="link quiet center" data-act="deletePlan" data-id="${p.id}">Training löschen</button></section>`;
 }
 
 /* ---------- Übungen ---------- */
@@ -208,12 +219,12 @@ export function exerciseRows(data, { q = "", muscle = "" }, row) {
 export const exerciseHint = (e) => [MUSCLES[e.muscle], !e.name.includes(e.equipment) && e.equipment].filter(Boolean).join(", ");
 
 /** Zeile mit Miniverlauf, sobald die Übung trainiert wurde. */
-export function exerciseRow(e, values, hint = exerciseHint(e)) {
+export function exerciseRow(e, values) {
   const last = values?.at(-1), value = last ? (e.type === "time" ? timeText(last) : e.type === "bodyweight" ? `${fmt(last)} Wdh.` : `${fmt(last)} kg`) : "";
-  return html`<button class="row" data-act="go" data-to="uebung-${e.id}"><span><b>${e.name}</b><small>${hint}</small></span>${values ? html`<span class="trend">${sparkline(values)}<b>${value}</b></span>` : icon("next")}</button>`;
+  return html`<button class="row" data-act="go" data-to="uebung-${e.id}"><span><b>${e.name}</b><small>${exerciseHint(e)}</small></span>${values ? html`<span class="trend">${sparkline(values)}<b>${value}</b></span>` : icon("next")}</button>`;
 }
 
-export const exercises = (data, filter) => html`<section class="body first"><div class="head big"><h1>Übungen</h1><button class="round solid" data-act="newExercise" aria-label="Eigene Übung anlegen">${icon("plus")}</button></div>
+export const exercises = (data, filter) => html`<section class="body first">${areaHead("uebungen", "newExercise", "Neue Übung")}
   <input type="search" id="q" data-in="search" placeholder="Übung oder Gerät suchen" aria-label="Übung suchen" value="${filter.q}" autocomplete="off">
   ${chips(filter.muscle, "filter")}<div id="results">${exerciseRows(data, filter, exerciseRow)}</div></section>`;
 
@@ -225,11 +236,11 @@ export function exercise(data, ex, metric, back) {
   return html`${top(ex.name, back, ex.custom ? html`<button class="round" data-act="editExercise" data-id="${ex.id}" aria-label="Übung bearbeiten">${icon("edit")}</button>` : "")}
     <section class="body"><p class="lead">${MUSCLES[ex.muscle]}${ex.secondary.length ? `, dazu ${ex.secondary.map((m) => MUSCLES[m]).join(" und ")}` : ""}</p>
       ${past.length ? html`<dl class="figures">${metricsFor(ex.type).filter((m) => records[m]).map((m) => html`<div><dt>${RECORD[m]}</dt><dd>${metricText(m, records[m].value)}</dd><small>${dateText(records[m].date, { day: "numeric", month: "short", year: "numeric" })}</small></div>`)}</dl>
-        <h2>${ex.type === "weight" ? "Gewichtsverlauf" : "Verlauf"}</h2>
+        <h2>Verlauf</h2>
         ${Object.keys(options).length > 1 && html`<div class="segments">${Object.entries(options).map(([k, name]) => html`<button data-act="metric" data-m="${k}" aria-pressed="${k === metric}">${name}</button>`)}</div>`}
         <div class="chart" id="chart"></div>`
       : html`<p class="empty">Noch nicht trainiert</p>`}
-      ${past.length > 0 && html`<details><summary>Bisherige Trainings</summary><div class="lines">${past.toReversed().slice(0, 30).map((p) => html`<button class="row" data-act="go" data-to="verlauf-${p.workoutId}"><span><b>${dateText(p.date)}</b><small>${p.sets.map((s) => setText(ex.type, s)).join(", ")}</small></span>${icon("next")}</button>`)}</div></details>`}</section>`;
+      ${past.length > 0 && html`<details><summary class="month"><span>Trainings</span><span>${past.length}×</span></summary><div class="lines">${past.toReversed().map((p) => html`<button class="row" data-act="go" data-to="verlauf-${p.workoutId}"><span><b>${dateText(p.date)}</b><small>${p.sets.map((s) => setText(ex.type, s)).join(", ")}</small></span>${icon("next")}</button>`)}</div></details>`}</section>`;
 }
 
 /* ---------- Statistik ---------- */
@@ -240,40 +251,32 @@ const FIGURES = {
   count: ["Trainings", (s) => fmt(s.count)], minutes: ["Stunden", (s) => short(s.minutes / 60)],
   sets: ["Sätze", (s) => fmt(s.sets)], volume: ["Bewegt", (s) => `${fmt(s.volume, 0)} kg`],
 };
-const periodName = (kind, [from, to]) => {
+const periodName = (kind, [from], offset) => {
   if (kind === "year") return String(from.getFullYear());
   if (kind === "month") return dateText(from, { month: "long", year: "numeric" });
-  const day = (d) => `${d.getDate()}.${d.getMonth() + 1}.`;
-  return `${day(from)} bis ${day(new Date(to.getFullYear(), to.getMonth(), to.getDate() - 1))}`;
+  return offset === 0 ? "Diese Woche" : offset === 1 ? "Letzte Woche" : `Vor ${offset} Wochen`;
 };
-const periodShort = (kind, [from]) => (kind === "year" ? from.getFullYear() : kind === "month" ? dateText(from, { month: "short" }) : `${from.getDate()}.${from.getMonth() + 1}.`);
+/** Beschriftung unter den Balken. Wochen haben keine, die gewählte steht darüber. */
+const periodShort = (kind, [from]) => (kind === "year" ? from.getFullYear() : kind === "month" ? dateText(from, { month: "short" }) : "");
 /** Blättern in Zeiträumen. from: Beginn des gezeigten, vor das erste Training geht es nicht zurück. */
 const pager = (act, label, atEnd, from, done) => html`<div class="pager"><button class="round" data-act="${act}" data-d="1" aria-label="Zurück" ${!done.length || from <= Date.parse(done[0].startedAt) ? "disabled" : ""}>${icon("back")}</button><h2>${label}</h2><button class="round" data-act="${act}" data-d="-1" aria-label="Weiter" ${atEnd ? "disabled" : ""}>${icon("next")}</button></div>`;
 
-/** Zuwachs im Zeitraum gegenüber dem letzten Mal davor, zum Beispiel "+2,5 kg". */
-function gain(data, ex, range) {
-  const key = ex.type === "time" ? "topSeconds" : ex.type === "bodyweight" ? "topReps" : "topWeight", plus = stats.gain(data, ex.id, key, range);
-  return plus > 0 && `+${ex.type === "time" ? timeText(plus) : ex.type === "bodyweight" ? `${fmt(plus)} Wdh.` : `${fmt(plus)} kg`}`;
-}
-
 /** state: { kind, offset (gewählter Zeitraum), metric (was die Balken zeigen) } */
 export function statistics(data, { kind, offset, metric }) {
-  const now = new Date(), known = exerciseMap(data), done = stats.finished(data), title = html`<div class="head big"><h1>Statistik</h1></div>`;
-  if (!done.length) return html`<section class="body first">${title}<p class="empty">Noch keine Trainings</p></section>`;
+  const now = new Date(), done = stats.finished(data);
+  if (!done.length) return html`${top("Statistik", "start")}<p class="empty">Noch keine Trainings</p>`;
   const SHOWN = 6, first = offset - (offset % SHOWN);
   const columns = Array.from({ length: SHOWN }, (_, i) => first + SHOWN - 1 - i).map((n) => ({ n, range: stats.period(kind, n, now) })).map((c) => ({ ...c, sum: stats.summary(data, c.range) }));
   const chosen = columns.find((c) => c.n === offset), sum = chosen.sum, before = stats.summary(data, stats.period(kind, offset + 1, now));
   const most = Math.max(...columns.map((c) => c.sum[metric])) || 1, text = FIGURES[metric][1];
-  const muscles = Object.entries(MUSCLES).filter(([k]) => k !== "cardio").map(([k, name]) => [name, sum.muscles[k] ?? 0]).sort((a, b) => b[1] - a[1]), top = muscles[0][1] || 1;
-  const trends = stats.trends(data);
-  return html`<section class="body first">${title}
+  const muscles = Object.entries(MUSCLES).filter(([k]) => k !== "cardio").map(([k, name]) => [name, sum.muscles[k] ?? 0]).sort((a, b) => b[1] - a[1]), topSets = muscles[0][1] || 1;
+  return html`${top("Statistik", "start")}<section class="body">
     <div class="segments">${Object.entries(PERIODS).map(([k, name]) => html`<button data-act="statKind" data-m="${k}" aria-pressed="${k === kind}">${name}</button>`)}</div>
-    ${pager("statPage", periodName(kind, chosen.range), offset === 0, chosen.range[0], done)}
+    ${pager("statPage", periodName(kind, chosen.range, offset), offset === 0, chosen.range[0], done)}
     <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b><small>zuvor ${show(before)}</small></button>`)}</div>
-    <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] && (metric !== "volume" || c === chosen) ? text(c.sum).replace(" kg", "") : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
-    ${sum.count > 0 && kind !== "week" && html`<h2>Fortschritt</h2><div class="lines">${sum.exercises.slice(0, 5).filter(([id]) => known.has(id)).map(([id, n]) => exerciseRow(known.get(id), trends.get(id), [`${n}×`, gain(data, known.get(id), chosen.range)].filter(Boolean).join(", ")))}</div>`}
+    <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range, c.n)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] && (metric !== "volume" || c === chosen) ? text(c.sum).replace(" kg", "") : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
     ${sum.count > 0 && html`<h2>Sätze pro Muskel</h2>
-    <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / top) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>`}</section>`;
+    <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / topSets) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>`}</section>`;
 }
 
 /* ---------- Einstellungen ---------- */
@@ -283,7 +286,7 @@ export function settings(data, persistent) {
   const stepper = (key, label, unit, step, min, max) => html`<div class="row"><span><b>${label}</b></span><div class="stepper"><button class="round" data-act="step" data-key="${key}" data-d="${-step}" data-min="${min}" data-max="${max}" aria-label="${label} verringern">−</button><output>${fmt(s[key])}${unit}</output><button class="round" data-act="step" data-key="${key}" data-d="${step}" data-min="${min}" data-max="${max}" aria-label="${label} erhöhen">+</button></div></div>`;
   return html`${top("Einstellungen", "start")}<section class="body">
     <div class="lines">${stepper("weekGoal", "Trainings pro Woche", "", 1, 1, 7)}
-      <label class="row"><span><b>Pause startet nach Eingabe</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
+      <label class="row"><span><b>Pause startet automatisch</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
       <label class="row"><span><b>Ton am Pausenende</b></span><input type="checkbox" class="switch" id="sound" data-in="toggle" data-key="sound" ${s.sound ? "checked" : ""}></label></div>
     <h2>Backup</h2>${s.lastBackup && html`<p class="muted">Zuletzt ${ago(s.lastBackup)}</p>`}
     ${!persistent && html`<p class="note">Dieser Browser speichert gerade nichts dauerhaft.</p>`}

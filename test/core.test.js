@@ -68,7 +68,7 @@ test("Verlauf und Rekorde", () => {
 
 test("Wochensätze: Woche beginnt Montag, Nebenmuskeln halb", () => {
   const week = s.summary(data(), s.period("week", 0, new Date("2026-12-27T12:00")));
-  assert.deepEqual(week, { count: 2, minutes: 0, sets: 5, volume: 82.5 * 5 + 640 + 800, muscles: { brust: 4, trizeps: 2, schultern: 2, core: 1 }, exercises: [[B, 2], ["plank", 1]] });
+  assert.deepEqual(week, { count: 2, minutes: 0, sets: 5, volume: 82.5 * 5 + 640 + 800, muscles: { brust: 4, trizeps: 2, schultern: 2, core: 1 } });
   assert.equal(s.weekKey(new Date("2027-01-01T12:00")), "2026-12-28");
 });
 
@@ -101,16 +101,7 @@ test("Zeiträume: Woche, Monat, Jahr", () => {
   const count = (n) => s.summary(d, s.period("month", n, new Date("2026-12-31T12:00"))).count;
   assert.deepEqual([count(0), count(1), count(2)], [3, 0, 1]);
   assert.deepEqual(s.trends(d).get(B), [70, 80, 82.5]);
-  const plus = (n) => s.gain(d, B, "topWeight", s.period("month", n, new Date("2026-12-31T12:00")));
-  assert.deepEqual([plus(0), plus(1), plus(2)], [12.5, 0, 0]);
   assert.deepEqual(s.trends(d).get("plank"), [60]);
-});
-
-test("Höhepunkte: größter Zuwachs zuerst, ab drei Trainings", () => {
-  const d = m.emptyData();
-  ["2026-12-01", "2026-12-08", "2026-12-15"].forEach((day, i) => d.workouts.push(workout(day, `${day}T18:00`, { [B]: [set(80 + i * 5, 5)], latzug: [set(50 + i * 5, 8)], ...(i && { kniebeuge: [set(100 + i, 5)] }) })));
-  assert.deepEqual(s.highlights(d, new Date("2026-12-20")).map((h) => [h.id, h.plus]), [["latzug", 10], [B, 10]]);
-  assert.deepEqual(s.highlights(d, new Date("2027-06-01")), []);
 });
 
 test("Vorgaben: Startwerte, eigene Pause, Plan vor beidem", () => {

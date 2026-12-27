@@ -58,7 +58,7 @@ export function normalize(raw) {
     exerciseNotes: isObject(raw.exerciseNotes) ? raw.exerciseNotes : {},
     exerciseDefaults: Object.fromEntries(Object.entries(isObject(raw.exerciseDefaults) ? raw.exerciseDefaults : {}).filter(([, v]) => isObject(v)).map(([id, v]) => [id, cleanTargets(v)])),
     plans: raw.plans.filter((p) => isObject(p) && p.id && Array.isArray(p.items)).map((p) => ({
-      ...p, id: String(p.id), name: text(p.name) || "Plan",
+      ...p, id: String(p.id), name: text(p.name) || "Training",
       items: tidyGroups(p.items.filter((i) => isObject(i) && i.exerciseId).map((i) => ({
         exerciseId: String(i.exerciseId), ...cleanTargets(i), ...(typeof i.group === "string" && { group: i.group }),
       }))),
