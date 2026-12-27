@@ -8,7 +8,7 @@
 // workout { id, planId|null, name, startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group? }] }
 // set     { weight (kg), reps, seconds, done, warmup?, doneAt? (ms) }
 //         Aufwärmsätze zählen in keiner Statistik.
-import { EXERCISES, MUSCLES } from "./exercises.js";
+import { EXERCISES, MUSCLES, OLD_EQUIPMENT } from "./exercises.js";
 
 const uid = () => globalThis.crypto.randomUUID();
 
@@ -29,7 +29,7 @@ const isDate = (x) => typeof x === "string" && !Number.isNaN(Date.parse(x));
 const cleanWorkout = (w) => {
   if (!isObject(w) || !w.id || !isDate(w.startedAt) || !Array.isArray(w.entries)) return null;
   return {
-    ...w, id: String(w.id), name: text(w.name) || "Training", endedAt: isDate(w.endedAt) ? w.endedAt : null,
+    ...w, id: String(w.id), name: w.name === "Freies Training" ? "Workout" : text(w.name) || "Workout", endedAt: isDate(w.endedAt) ? w.endedAt : null,
     entries: tidyGroups(w.entries.filter((e) => isObject(e) && e.exerciseId && Array.isArray(e.sets)).map((e) => ({
       ...e, exerciseId: String(e.exerciseId), restSec: num(e.restSec), note: text(e.note),
       sets: e.sets.filter(isObject).map((s) =>
@@ -51,14 +51,14 @@ export function normalize(raw) {
     customExercises: (Array.isArray(raw.customExercises) ? raw.customExercises : [])
       .filter((e) => isObject(e) && e.id && e.name && MUSCLES[e.muscle])
       .map((e) => ({
-        ...e, id: String(e.id), name: String(e.name), custom: true, equipment: text(e.equipment),
+        ...e, id: String(e.id), name: String(e.name), custom: true, equipment: OLD_EQUIPMENT[e.equipment] ?? text(e.equipment),
         secondary: Array.isArray(e.secondary) ? e.secondary.filter((m) => MUSCLES[m] && m !== e.muscle) : [],
         type: ["weight", "bodyweight", "time"].includes(e.type) ? e.type : "weight",
       })),
     exerciseNotes: isObject(raw.exerciseNotes) ? raw.exerciseNotes : {},
     exerciseDefaults: Object.fromEntries(Object.entries(isObject(raw.exerciseDefaults) ? raw.exerciseDefaults : {}).filter(([, v]) => isObject(v)).map(([id, v]) => [id, cleanTargets(v)])),
     plans: raw.plans.filter((p) => isObject(p) && p.id && Array.isArray(p.items)).map((p) => ({
-      ...p, id: String(p.id), name: text(p.name) || "Training",
+      ...p, id: String(p.id), name: text(p.name) || "Workout",
       items: tidyGroups(p.items.filter((i) => isObject(i) && i.exerciseId).map((i) => ({
         exerciseId: String(i.exerciseId), ...cleanTargets(i), ...(typeof i.group === "string" && { group: i.group }),
       }))),
@@ -148,7 +148,7 @@ export function nextInSuperset(entries, entry, set) {
 /** Neues Training aus einem Plan (oder leer), mit den Werten vom letzten Mal vorausgefüllt. */
 export function startWorkout(data, plan = null, now = new Date()) {
   return {
-    id: uid(), planId: plan?.id ?? null, name: plan?.name ?? "Freies Training",
+    id: uid(), planId: plan?.id ?? null, name: plan?.name ?? "Workout",
     startedAt: now.toISOString(), endedAt: null,
     entries: (plan?.items ?? []).map((item) => newEntry(data, item, now)),
   };

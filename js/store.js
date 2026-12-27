@@ -18,7 +18,7 @@ export function load(errorHandler) {
   catch {
     // Unlesbare Daten nie überschreiben, sondern beiseitelegen.
     try { localStorage.setItem(`${KEY}-defekt-${Date.now()}`, raw); } catch { /* voll */ }
-    onError("Gespeicherte Daten waren nicht lesbar. Eine Kopie wurde aufgehoben.");
+    onError("Your saved data could not be read. A copy was kept.");
     return false;
   }
 }
@@ -26,7 +26,7 @@ export function load(errorHandler) {
 export function flush() {
   clearTimeout(timer); timer = null;
   try { localStorage.setItem(KEY, JSON.stringify(data)); }
-  catch { persistent = false; onError("Speichern nicht möglich. Bitte ein Backup sichern."); }
+  catch { persistent = false; onError("Saving failed. Please save a backup."); }
 }
 
 /** Für Tippen in Feldern: bündelt schnelle Änderungen. */
