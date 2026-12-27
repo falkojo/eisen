@@ -4,8 +4,8 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;
 const part = (v) =>
   v instanceof Raw ? v.s : Array.isArray(v) ? v.map(part).join("") : v == null || v === false ? "" : String(v).replace(/[&<>"']/g, (c) => ESC[c]);
 
-/** Template-Tag: alles Eingesetzte wird maskiert, außer es stammt selbst aus html``. */
-export const html = (strings, ...values) => new Raw(strings.reduce((out, s, i) => out + part(values[i - 1]) + s));
+/** Template-Tag: alles Eingesetzte wird maskiert, außer es stammt selbst aus html``. false wird nur in aria-Attributen geschrieben. */
+export const html = (strings, ...values) => new Raw(strings.reduce((out, s, i) => out + (values[i - 1] === false && /aria-\w+="$/.test(out) ? "false" : part(values[i - 1])) + s));
 
 const ICONS = {
   bar: "M2 12h20M6 7v10M9 5v14M15 5v14M18 7v10", list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",

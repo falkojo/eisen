@@ -2,11 +2,11 @@
 //
 // data    { version, customExercises[], exerciseNotes{}, exerciseDefaults{}, plans[], workouts[], active: workout|null, settings }
 // plan    { id, name, items: [{ exerciseId, sets, repsMin, repsMax, restSec, warmup, group? }] }
-//         repsMin/repsMax sind bei Zeitübungen Sekunden. warmup: Anzahl Aufwärmsätze.
+//         repsMin/repsMax sind bei Zeitübungen Sekunden, 0 heißt kein Ziel. warmup: Anzahl Aufwärmsätze.
 //         group: gleiche Kennung bei benachbarten Übungen = Supersatz.
 //         exerciseDefaults hat pro Übung dieselben Felder wie ein Planeintrag.
 // workout { id, planId|null, name, startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group? }] }
-// set     { weight (kg), reps, seconds, done, warmup?, doneAt? (ms) }
+// set     { weight (kg), reps, seconds (null: noch leer), done, warmup?, doneAt? (ms) }
 //         Aufwärmsätze zählen in keiner Statistik.
 import { EXERCISES, MUSCLES, OLD_EQUIPMENT } from "./exercises.js";
 
@@ -14,7 +14,7 @@ const uid = () => globalThis.crypto.randomUUID();
 
 export const DEFAULT_SETTINGS = { weekGoal: 3, sound: true, lastBackup: null, autoRest: true };
 /** Startwerte einer Übung, bis im Plan oder Training etwas anderes eingestellt wird. */
-const START = { sets: 3, repsMin: 8, repsMax: 12, restSec: 120, warmup: 0 };
+const START = { sets: 3, repsMin: 0, repsMax: 0, restSec: 120, warmup: 0 };
 
 export const emptyData = () => ({
   version: 1, customExercises: [], exerciseNotes: {}, exerciseDefaults: {}, plans: [], workouts: [], active: null,
@@ -26,6 +26,9 @@ const num = (x) => (Number.isFinite(x) && x >= 0 ? x : 0);
 const text = (x) => (typeof x === "string" ? x : "");
 const isDate = (x) => typeof x === "string" && !Number.isNaN(Date.parse(x));
 
+/** In offenen Sätzen bleiben leere Felder leer. */
+const value = (s, key) => (s.done !== true && s[key] === null ? null : num(s[key]));
+
 const cleanWorkout = (w) => {
   if (!isObject(w) || !w.id || !isDate(w.startedAt) || !Array.isArray(w.entries)) return null;
   return {
@@ -33,7 +36,7 @@ const cleanWorkout = (w) => {
     entries: tidyGroups(w.entries.filter((e) => isObject(e) && e.exerciseId && Array.isArray(e.sets)).map((e) => ({
       ...e, exerciseId: String(e.exerciseId), restSec: num(e.restSec), note: text(e.note),
       sets: e.sets.filter(isObject).map((s) =>
-        ({ ...s, weight: num(s.weight), reps: num(s.reps), seconds: num(s.seconds), done: s.done === true })),
+        ({ ...s, weight: value(s, "weight"), reps: value(s, "reps"), seconds: value(s, "seconds"), done: s.done === true })),
     }))),
   };
 };
@@ -84,8 +87,7 @@ export const newPlan = (name, items = []) => ({
 export function targets(data, exerciseId) {
   const own = data.exerciseDefaults[exerciseId], ex = exerciseMap(data).get(exerciseId);
   if (own) return { ...own };
-  if (ex?.muscle === "cardio") return { sets: 1, repsMin: 1200, repsMax: 1200, restSec: 0, warmup: 0 };
-  if (ex?.type === "time") return { ...START, repsMin: 30, repsMax: 60 };
+  if (ex?.muscle === "cardio") return { ...START, sets: 1, restSec: 0 };
   return { ...START };
 }
 
@@ -128,6 +130,15 @@ export function toggleLink(list, i) {
   else list.forEach((x, j) => { if (j === i || j === i + 1 || (a && x.group === a) || (b && x.group === b)) x.group = id; });
   tidyGroups(list);
 }
+/** Pause einer Übung, im Supersatz die längste der Gruppe. */
+export const restOf = (entries, entry) => Math.max(0, ...entries.filter((x) => x === entry || (entry?.group && x.group === entry.group)).map((x) => x.restSec));
+/** Die Übung, die gerade dran ist: die zuletzt trainierte, solange sie offene Sätze hat, sonst die nächste offene. */
+export function currentEntry({ entries }) {
+  const open = (x) => workSets(x).some((s) => !s.done), doneAt = (x) => Math.max(0, ...x.sets.map((s) => (s.done && s.doneAt) || 0));
+  const last = entries.reduce((a, b) => (doneAt(b) > (a ? doneAt(a) : 0) ? b : a), null), at = entries.indexOf(last);
+  if (!last || open(last)) return last ?? entries.find(open) ?? entries[0];
+  return entries.find((x) => last.group && x.group === last.group && open(x)) ?? [...entries.slice(at + 1), ...entries.slice(0, at)].find(open) ?? last;
+}
 /** Nächste Übung im Supersatz, die in derselben Runde noch offen ist, sonst undefined. */
 export function nextInSuperset(entries, entry, set) {
   if (!entry.group) return undefined;
@@ -135,7 +146,7 @@ export function nextInSuperset(entries, entry, set) {
   return [...mates.slice(at + 1), ...mates.slice(0, at)].find((x) => workSets(x)[round] && !workSets(x)[round].done);
 }
 
-/** Neues Training aus einem Plan (oder leer), mit den Werten vom letzten Mal vorausgefüllt. */
+/** Neues Training aus einem Plan (oder leer), mit leeren Sätzen. */
 export function startWorkout(data, plan = null, now = new Date()) {
   return {
     id: uid(), planId: plan?.id ?? null, name: plan?.name ?? "Workout",
@@ -144,22 +155,37 @@ export function startWorkout(data, plan = null, now = new Date()) {
   };
 }
 
-/** Übung für ein laufendes Training, vorausgefüllt. `item` wie in einem Plan, Fehlendes kommt aus den Vorgaben. */
+/** Übung für ein laufendes Training. `item` wie in einem Plan, Fehlendes kommt aus den Vorgaben. */
 export function newEntry(data, item, now = new Date()) {
   const lastWarm = lastSets(data, item.exerciseId, now.getTime(), true);
   const last = lastSets(data, item.exerciseId, now.getTime()), want = { ...targets(data, item.exerciseId), ...item };
-  const isTime = exerciseMap(data).get(item.exerciseId)?.type === "time";
   return {
     exerciseId: item.exerciseId, restSec: want.restSec, note: "", ...(item.group && { group: item.group }),
     ...(item.repsMin && { repsMin: want.repsMin, repsMax: want.repsMax }), // Ein Ziel gibt es nur aus einem Plan.
-    sets: [...Array.from({ length: item.warmup ?? (last.length ? lastWarm.length : want.warmup) }, warmupSet), ...Array.from({ length: item.sets ?? (last.length || want.sets) }, (_, i) => {
-      const l = last[i] ?? last.at(-1);
-      return {
-        weight: l?.weight ?? 0, reps: isTime ? 0 : l?.reps ?? want.repsMin,
-        seconds: isTime ? l?.seconds ?? want.repsMin : 0, done: false,
-      };
-    })],
+    sets: [...Array.from({ length: item.warmup ?? (last.length ? lastWarm.length : want.warmup) }, warmupSet), ...Array.from({ length: item.sets ?? (last.length || want.sets) }, emptySet)],
   };
+}
+
+/** Offener Satz. null heißt: noch nichts eingetragen. */
+export const emptySet = () => ({ weight: null, reps: null, seconds: null, done: false });
+/**
+ * Werte, die der Haken für leere Felder übernimmt: derselbe Satz vom letzten Mal (last aus lastSets), sonst der letzte
+ * von damals, ohne ein letztes Mal der vorige Satz von heute. undefined, wenn es nichts gibt.
+ */
+export function suggestion(last, entry, set) {
+  const sets = workSets(entry), n = sets.indexOf(set);
+  return last[n] ?? last.at(-1) ?? sets.slice(0, n).findLast((s) => s.done);
+}
+/** Füllt leere Felder eines Satzes. Liefert das erste Feld, für das ein Wert fehlt, sonst null. Verändert dann nichts. */
+export function fillSet(type, set, from) {
+  const keys = type === "time" ? ["seconds"] : ["weight", "reps"], values = {};
+  for (const k of keys) {
+    const value = set[k] ?? from?.[k] ?? (type === "bodyweight" && k === "weight" ? 0 : null);
+    if (value === null || (k !== "weight" && !value)) return k;
+    values[k] = value;
+  }
+  Object.assign(set, { weight: 0, reps: 0, seconds: 0 }, values);
+  return null;
 }
 
 /** Aufwärmsatz: wird nur abgehakt, ohne Gewicht und Wiederholungen. */
