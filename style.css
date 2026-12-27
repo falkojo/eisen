@@ -48,6 +48,8 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 
 /* Start */
 .brand h1 { font-size: 30px; font-weight: 800; letter-spacing: -.045em }
+[data-demo] .brand h1::after { content: "Demo"; margin-left: 10px; padding: 4px 9px; border-radius: 8px; background: var(--card); color: var(--soft); font-size: 13px; font-weight: 600; letter-spacing: 0; vertical-align: 5px }
+[data-demo] .only-real { display: none !important }
 .week { list-style: none; padding: 0; display: flex; justify-content: space-between } .week li { display: grid; gap: 7px; justify-items: center; font-size: 13px; color: var(--soft) }
 .week b, .week button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 600; text-align: center; background: var(--card); color: var(--soft) }
 .week .done button { color: var(--ink); background: var(--field); border: 3px solid var(--bg); box-shadow: 0 0 0 2.5px var(--ice); width: 41px; height: 41px; margin: 1.5px } .week .today span { color: var(--ink); font-weight: 700 } .week .today b { color: var(--ink) }
