@@ -47,8 +47,16 @@ test("Letzte Werte: neuestes beendetes Training, nur erledigte Sätze", () => {
 test("Training starten füllt vor und beenden räumt auf", () => {
   const plan = m.newPlan("Push", [{ exerciseId: B, sets: 3 }, { exerciseId: "dips", repsMin: 6 }]);
   const w = m.startWorkout(data(), plan, new Date("2026-12-27T18:00"));
-  assert.deepEqual(w.entries[0].sets.map((x) => [x.weight, x.reps, x.done]), [[82.5, 5, false], [80, 8, false], [80, 8, false]]);
-  assert.equal(w.entries[1].sets[0].reps, 6);
+  assert.deepEqual(w.entries[0].sets.map((x) => [x.weight, x.reps, x.done]), Array(3).fill([null, null, false]));
+  const last = m.lastSets(data(), B), [one, two, three] = w.entries[0].sets, from = (x) => m.suggestion(last, w.entries[0], x);
+  assert.deepEqual([one, two, three].map((x) => from(x).weight), [82.5, 80, 80]);
+  two.reps = 12; assert.equal(m.fillSet("weight", two, from(two)), null); assert.deepEqual([two.weight, two.reps], [80, 12]); two.done = false;
+  assert.equal(m.fillSet("weight", one, from(one)), null); assert.deepEqual([one.weight, one.reps], [82.5, 5]);
+  assert.deepEqual(m.normalize(JSON.parse(JSON.stringify({ ...data(), active: w }))).active.entries[0].sets[2], three);
+  const fresh = m.newEntry(m.emptyData(), { exerciseId: B }), [a, b] = fresh.sets; // noch kein letztes Mal: nichts erfinden
+  assert.equal(m.fillSet("weight", a, m.suggestion([], fresh, a)), "weight"); a.weight = 40; assert.equal(m.fillSet("weight", a, undefined), "reps"); assert.equal(a.reps, null);
+  a.reps = 10; a.done = true; assert.equal(m.fillSet("weight", b, m.suggestion([], fresh, b)), null); assert.deepEqual([b.weight, b.reps], [40, 10]);
+  assert.equal(m.fillSet("bodyweight", m.emptySet(), undefined), "reps");
   w.entries[0].sets[0].done = true;
   const f = m.finishWorkout(w);
   assert.ok(f.endedAt);
@@ -107,11 +115,11 @@ test("Zeiträume: Woche, Monat, Jahr", () => {
 
 test("Vorgaben: Startwerte, eigene Pause, Plan vor beidem", () => {
   const d = m.emptyData();
-  assert.deepEqual(m.targets(d, B), { sets: 3, repsMin: 8, repsMax: 12, restSec: 120, warmup: 0 });
+  assert.deepEqual(m.targets(d, B), { sets: 3, repsMin: 0, repsMax: 0, restSec: 120, warmup: 0 });
   assert.equal(m.targets(d, "laufband").sets, 1);
   d.exerciseDefaults[B] = { sets: 2, repsMin: 10, repsMax: 10, restSec: 30, warmup: 1 };
   const free = m.newEntry(d, { exerciseId: B });
-  assert.deepEqual([free.sets.length, free.sets.at(-1).reps, free.restSec, free.sets[0].warmup], [3, 10, 30, true]);
+  assert.deepEqual([free.sets.length, free.sets.at(-1).reps, free.restSec, free.sets[0].warmup], [3, null, 30, true]);
   assert.equal(free.repsMin, undefined); // ohne Plan kein Ziel
   assert.equal(m.newEntry(d, { exerciseId: B, restSec: 200 }).restSec, 200);
   d.workouts.push(workout("w", "2026-12-20T18:00", { [B]: Array(5).fill(set(80, 8)) }));
@@ -126,7 +134,7 @@ test("Aufwärmsätze zählen nirgends mit, werden aber vorausgefüllt", () => {
   assert.equal(s.exerciseHistory(d, B)[0].volume, 640);
   assert.equal(s.summary(d, s.period("week", 0, new Date("2026-12-26T12:00"))).muscles.brust, 1);
   assert.deepEqual(s.trends(d).get(B), [80]);
-  assert.deepEqual(m.newEntry(d, { exerciseId: B }).sets.map((x) => [x.weight, !!x.warmup]), [[0, true], [80, false]]);
+  assert.deepEqual(m.newEntry(d, { exerciseId: B }).sets.map((x) => [x.weight, !!x.warmup]), [[0, true], [null, false]]);
   assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);
 });
 
@@ -142,6 +150,15 @@ test("Supersätze: verbinden, trennen, verschieben, Reihenfolge der Runden", () 
   assert.equal(m.nextInSuperset([p, q], p, p.sets[1]), q);
   q.sets[0].done = true; assert.equal(m.nextInSuperset([p, q], q, q.sets[0]), undefined);
   assert.equal(m.nextInSuperset([p, q], p, p.sets[2]), undefined);
+});
+
+test("Timer: Pause der aktuellen Übung, nach dem letzten Satz die der nächsten", () => {
+  const e = (exerciseId, restSec, group) => ({ exerciseId, restSec, sets: [set(1, 1, false), set(1, 1, false)], ...(group && { group }) });
+  const w = { entries: [e("bank", 150), e("seit", 99), e("a", 60, "g"), e("b", 80, "g")] }, rest = () => m.restOf(w.entries, m.currentEntry(w));
+  let at = 0; const tick = (i, k) => Object.assign(w.entries[i].sets[k], { done: true, doneAt: ++at });
+  assert.equal(rest(), 150); tick(0, 0); assert.equal(rest(), 150); tick(0, 1); assert.equal(rest(), 99);
+  tick(2, 0); assert.equal(rest(), 80); tick(3, 0); tick(2, 1); tick(3, 1); assert.equal(rest(), 99);
+  tick(1, 0); tick(1, 1); assert.equal(rest(), 99);
 });
 
 test("Daten der ersten Version laden ohne Verlust", () => {

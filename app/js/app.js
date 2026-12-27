@@ -7,6 +7,7 @@ import * as store from "./store.js";
 import { TEMPLATES, templateItems } from "./templates.js";
 import { ask, clock, closeSheet, hideToast, html, icon, lineChart, openSheet, parseNum, toast } from "./ui.js";
 import * as views from "./views.js";
+import { initWheel, placeWheels } from "./wheel.js";
 
 const $ = (id) => document.getElementById(id);
 const filter = { q: "", muscle: "" }, statState = { kind: "week", offset: 0, metric: "count" }, days = { open: {}, all: false };
@@ -139,6 +140,8 @@ function tick() {
   if (left < -20) { delete active.rest; store.flush(); tick(); }
 }
 
+const typeOf = (entry) => model.exerciseMap(store.data).get(entry.exerciseId)?.type ?? "weight";
+const suggest = (w, entry, set) => model.suggestion(model.lastSets(store.data, entry.exerciseId, Date.parse(w.startedAt)), entry, set);
 const exerciseName = (entry) => model.exerciseMap(store.data).get(entry.exerciseId)?.name ?? "Exercise";
 
 /** Übungszeit für Plank, Laufband und Co. Läuft rückwärts, wenn eine Zeit vorgegeben ist, sonst als Stoppuhr. */
@@ -156,7 +159,7 @@ function tickWork(work, active, now) {
 }
 function workDone(at = Date.now()) {
   const { active } = store.data, { e, s, startedAt } = active.work, entry = active.entries[e], set = entry.sets[s];
-  set.seconds = Math.max(1, Math.round((at - startedAt) / 1000));
+  set.seconds = Math.max(1, Math.round((at - startedAt) / 1000)); set.weight = 0; set.reps = 0;
   const next = completeSet(active, entry, set, at);
   commit(); announce(next);
 }
@@ -170,7 +173,8 @@ function completeSet(w, entry, set, at = Date.now()) {
   if (set.warmup) return undefined;
   const next = model.nextInSuperset(w.entries, entry, set);
   if (next) return next;
-  const restSec = Math.max(entry.restSec, ...w.entries.filter((x) => entry.group && x.group === entry.group).map((x) => x.restSec));
+  // Nach dem letzten Satz einer Übung zählt schon die Pause der nächsten.
+  const restSec = model.restOf(w.entries, model.currentEntry(w));
   if (restSec && w.entries.some((x) => x.sets.some((y) => !y.done))) {
     w.rest = { endsAt: at + restSec * 1000, total: restSec };
     lastSecond = Math.ceil((w.rest.endsAt - Date.now()) / 1000);
@@ -193,12 +197,15 @@ function finishTypedSet(el) {
   delete el.dataset.typed;
   const row = el.closest(".set"), entry = active.entries[+e], set = entry?.sets[+s], type = model.exerciseMap(store.data).get(entry?.exerciseId)?.type ?? "weight";
   if (key === "reps") row.dataset.reps = "1";
-  if (!set || set.done || type === "time" || !row.dataset.reps || !set.reps || (type === "weight" && !set.weight)) return;
+  if (!set || set.done || type === "time" || !row.dataset.reps || !set.reps || (type === "weight" && set.weight === null)) return;
+  set.weight ??= 0; set.seconds = 0;
   const next = completeSet(active, entry, set);
   auto = { set, at: Date.now() };
   row.classList.add("done"); row.querySelector(".tick").setAttribute("aria-pressed", "true");
   const all = active.entries.flatMap((x) => x.sets);
   $("progress").style.width = `${(all.filter((x) => x.done).length / all.length) * 100}%`;
+  $("rest-now").textContent = views.restText(model.restOf(active.entries, model.currentEntry(active)));
+  entry.sets.forEach((x, i) => { for (const k of ["weight", "reps"]) { const field = $(`f-${e}-${i}-${k}`); if (field && !x.done) field.placeholder = suggest(active, entry, x)?.[k] ?? ""; } });
   unlockAudio(); store.flush(); tick(); announce(next);
 }
 
@@ -249,30 +256,34 @@ document.addEventListener("submit", (e) => {
   closeSheet(); commit(); toast("Exercise saved");
 });
 
-/* ---------- Menü einer Übung (Training, Plan) ---------- */
+/* ---------- Menüs im Training und im Plan ---------- */
 
+// { where: "workout" } ist das Menü des Trainings, { where: "entry" | "plan", item, wheel } das einer Übung.
 let menu = null;
-const menuList = () => (menu.where === "plan" ? planById(route.id).items : current().entries);
-function openMenu(where, item) { menu = { where, item }; drawMenu(); }
+const menuList = () => (route.page === "plan" ? planById(route.id).items : current().entries);
+function openMenu(next) { menu = next; $("sheet").scrollTop = 0; drawMenu(); }
 function drawMenu() {
+  const sheet = $("sheet"), y = sheet.scrollTop, content = menu.where === "workout" ? views.workoutMenu(store.data, current(), route.page === "training") : itemMenu();
+  if (sheet.open) { sheet.innerHTML = content; sheet.scrollTop = y; } else { const kept = menu; openSheet(content); menu = kept; }
+  placeWheels(sheet);
+}
+function itemMenu() {
   const { where, item } = menu, known = model.exerciseMap(store.data), ex = known.get(item.exerciseId), name = (x) => known.get(x.exerciseId)?.name ?? "Exercise";
   let steps;
   if (where === "entry") {
     const work = model.workSets(item), warm = item.sets.length - work.length;
     steps = [["sets", "Sets", work.length, work.length > 1 && !work.at(-1).done, work.length < 20],
-      route.page === "training" && ["restSec", "Rest", item.restSec ? clock(item.restSec) : "off", item.restSec > 0, item.restSec < 900],
       ex?.type !== "time" && ["warmup", "Warm-up sets", warm, warm > 0 && !item.sets[warm - 1].done, warm < 5]].filter(Boolean);
-  } else steps = views.targetSteps(item, ex);
+  } else steps = [["sets", "Sets", item.sets, item.sets > 1, item.sets < 20], ex?.type !== "time" && ["warmup", "Warm-up sets", item.warmup, item.warmup > 0, item.warmup < 5]].filter(Boolean);
   const list = menuList(), i = list.indexOf(item), next = list[i + 1];
-  const content = views.itemMenu({ title: name(item), steps,
-    link: next ? { name: name(next), on: model.isLinked(list, i) } : null, order: where === "entry" && list.length > 1 });
-  if ($("sheet").open) $("sheet").innerHTML = content; else openSheet(content);
+  return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" ? null : item.restSec, wheel: menu.wheel, goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
+    link: next ? { name: name(next), on: model.isLinked(list, i) } : null });
 }
 function stepMenu(key, d) {
-  const { where, item } = menu, { data } = store, ex = model.exerciseMap(data).get(item.exerciseId), step = views.stepOf(key, ex);
-  if (where === "entry" && key !== "restSec") {
+  const { where, item } = menu, step = views.stepOf(key, model.exerciseMap(store.data).get(item.exerciseId));
+  if (where === "entry") {
     delete current().work;
-    if (key === "sets") { if (d > 0) addSet(item); else item.sets.pop(); }
+    if (key === "sets") { if (d > 0) item.sets.push(model.emptySet()); else item.sets.pop(); }
     else {
       const n = item.sets.filter((x) => x.warmup).length;
       if (d > 0) item.sets.splice(n, 0, model.warmupSet());
@@ -280,20 +291,43 @@ function stepMenu(key, d) {
     }
     return;
   }
-  // Auf volle Schritte, damit aus 100 Sekunden 105 oder 90 werden.
-  item[key] = Math.max(key === "sets" || key.startsWith("reps") ? step : 0, d > 0 ? (Math.floor(item[key] / step) + 1) * step : (Math.ceil(item[key] / step) - 1) * step);
+  // Auf volle Schritte, damit aus 32 Sekunden 35 oder 30 werden.
+  item[key] = Math.max(key === "warmup" ? 0 : step, d > 0 ? (Math.floor(item[key] / step) + 1) * step : (Math.ceil(item[key] / step) - 1) * step);
   if (item.repsMax < item.repsMin) item[key === "repsMin" ? "repsMax" : "repsMin"] = item[key];
-  if (where === "plan") return;
-  const { exerciseId } = item;
-  // Eine Pause, die im Training geändert wird, gilt auch beim nächsten Mal.
-  const planned = planById(current().planId)?.items.find((x) => x.exerciseId === exerciseId);
-  if (planned) planned.restSec = item.restSec;
-  else data.exerciseDefaults[exerciseId] = { ...model.targets(data, exerciseId), restSec: item.restSec };
 }
-function addSet(entry) {
-  const last = model.workSets(entry).at(-1);
-  entry.sets.push({ weight: last?.weight ?? 0, reps: last?.reps ?? 10, seconds: last?.seconds ?? 30, done: false });
+
+/**
+ * Drehrad. "now" oben im Trainingsmenü gilt nur für dieses Training, "item" im Menü einer Übung ist ihre
+ * Voreinstellung und gilt auch beim nächsten Mal.
+ */
+function turnRest(id, sec) {
+  if (!menu) return;
+  const { data } = store, w = data.active;
+  if (id === "now") {
+    const now = model.currentEntry(w);
+    for (const x of w.entries) if (x === now || (now.group && x.group === now.group)) x.restSec = sec;
+  } else {
+    const { item } = menu, { exerciseId } = item;
+    item.restSec = sec; $("m-rest").textContent = views.restText(sec);
+    if (menu.where === "entry") {
+      const planned = planById(w.planId)?.items.find((x) => x.exerciseId === exerciseId);
+      if (planned) planned.restSec = sec; else data.exerciseDefaults[exerciseId] = { ...model.targets(data, exerciseId), restSec: sec };
+    }
+  }
+  store.saveSoon();
 }
+/** Das Rad steht: Anzeige erneuern und eine laufende Pause anpassen. Schon vergangene Zeit bleibt vergangen. */
+function restTurned() {
+  const w = store.data.active, sec = route.page === "training" && w?.rest && model.restOf(w.entries, model.currentEntry(w));
+  if (sec === 0) delete w.rest;
+  else if (sec && sec !== w.rest.total) {
+    w.rest.endsAt += (sec - w.rest.total) * 1000; w.rest.total = sec;
+    lastSecond = Math.ceil((w.rest.endsAt - Date.now()) / 1000);
+  }
+  keepScroll(commit);
+}
+initWheel(turnRest, restTurned);
+
 
 /* ---------- Aktionen (data-act) ---------- */
 
@@ -329,7 +363,6 @@ const actions = {
   closeSheet: () => { closeSheet(); },
   startPlan: ({ id }) => begin(planById(id)),
   startFree: () => begin(null),
-  startList: () => (store.data.plans.length ? openSheet(views.startList(store.data)) : go("trainings")),
   templateInfo: ({ id }) => openSheet(views.templateInfo(store.data, TEMPLATES.find((t) => t.id === id))),
   details: () => { freshId = null; render(); scrollTo(0, 0); },
   loadDemo: async () => { store.replaceAll((await import("./demo.js")).demoData()); render(); scrollTo(0, 0); toast("Sample data loaded"); },
@@ -343,7 +376,7 @@ const actions = {
     if (!(await ask("Delete workout?", "Your past workouts are kept.", "Delete", true))) return;
     store.data.plans = store.data.plans.filter((p) => p.id !== id); store.flush(); go("trainings");
   },
-  planMenu: ({ i }) => openMenu("plan", planById(route.id).items[+i]),
+  planMenu: ({ i }) => openMenu({ where: "plan", item: planById(route.id).items[+i] }),
   pickForPlan: () => openPicker((ids) => { planById(route.id).items.push(...ids.map((exerciseId) => ({ exerciseId, ...model.targets(store.data, exerciseId) }))); }),
   pickForWorkout: () => openPicker((exerciseIds) => {
     const w = current(), at = new Date(w.startedAt);
@@ -376,6 +409,10 @@ const actions = {
     const w = current(), entry = w.entries[+e], set = entry.sets[+s];
     if (set === auto.set && Date.now() - auto.at < 700) return;
     let next;
+    if (!set.done && !set.warmup) {
+      const missing = model.fillSet(typeOf(entry), set, suggest(w, entry, set));
+      if (missing) { toast({ weight: "Enter the weight first", reps: "Enter the reps first", seconds: "Enter a time first" }[missing]); $(`f-${e}-${s}-${missing}`).focus(); return; }
+    }
     if (w !== store.data.active) set.done = !set.done;
     else if (set.done) { set.done = false; delete w.rest; }
     else { unlockAudio(); next = completeSet(w, entry, set); }
@@ -384,18 +421,19 @@ const actions = {
   workStart: ({ e }) => {
     const w = store.data.active, entry = w.entries[+e], s = entry.sets.findIndex((x) => !x.done);
     if (s < 0) return;
-    const target = entry.sets[s].seconds;
+    const target = entry.sets[s].seconds ?? suggest(w, entry, entry.sets[s])?.seconds ?? entry.repsMin ?? 0;
     delete w.rest; w.work = { e: +e, s, startedAt: Date.now(), target }; lastSecond = target;
     unlockAudio(); store.flush(); tick();
   },
   workDone: () => { const { work } = store.data.active; workDone(work.target ? Math.min(Date.now(), work.startedAt + work.target * 1000) : Date.now()); },
   workCancel: () => { delete store.data.active.work; store.flush(); tick(); },
-  addSet: ({ e }) => { addSet(current().entries[+e]); commit(); },
-  entryMenu: ({ e }) => openMenu("entry", current().entries[+e]),
+  addSet: ({ e }) => { current().entries[+e].sets.push(model.emptySet()); commit(); },
+  entryMenu: ({ e }) => openMenu({ where: "entry", item: current().entries[+e] }),
   menuStep: ({ key, d }) => { stepMenu(key, +d); keepScroll(commit); drawMenu(); },
-  order: () => openSheet(views.order(store.data, current().entries)),
-  menuRemove: () => { const list = menuList(); list.splice(list.indexOf(menu.item), 1); model.tidyGroups(list); if (menu.where === "entry") delete current().work; closeSheet(); keepScroll(commit); },
-  restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
+  workoutMenu: () => openMenu({ where: "workout" }),
+  menuRest: () => { menu.wheel = !menu.wheel; drawMenu(); },
+  menuRemove: () => { const list = menuList(); list.splice(list.indexOf(menu.item), 1); model.tidyGroups(list); if (menu.where === "entry") delete current().work; keepScroll(commit); if (menu.where === "entry" && list.length) openMenu({ where: "workout" }); else closeSheet(); },
+  restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total + +d, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
   restSkip: () => { delete store.data.active.rest; store.flush(); tick(); },
 
   finish: async () => {
@@ -444,7 +482,7 @@ initSort((order) => {
   list.splice(0, list.length, ...order.map((i) => list[i]));
   if (route.page === "training") delete current().work;
   keepScroll(commit);
-  if ($("sheet").open) $("sheet").innerHTML = views.order(store.data, list);
+  if ($("sheet").open) drawMenu();
 });
 
 /* ---------- Eingaben (data-in) ---------- */
@@ -454,11 +492,14 @@ const searchResults = () => { $("results").innerHTML = html`${views.exerciseRows
 const inputs = {
   set: (el) => {
     el.dataset.typed = "1";
-    const { e, s, key } = el.dataset, entry = current().entries[+e], set = entry.sets[+s], old = set[key];
-    const ex = model.exerciseMap(store.data).get(entry.exerciseId);
-    set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value) * (key === "seconds" ? views.timeUnit(ex) : 1));
-    // Folgende offene Sätze mit demselben Wert ziehen mit.
-    entry.sets.forEach((x, i) => { if (i > +s && !x.done && !x.warmup && x[key] === old) { x[key] = set[key]; const other = $(`f-${e}-${i}-${key}`); if (other) other.value = el.value; } });
+    const { e, s, key } = el.dataset, entry = current().entries[+e], set = entry.sets[+s], ex = model.exerciseMap(store.data).get(entry.exerciseId);
+    if (!el.value.trim() && !set.done) set[key] = null;
+    else set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value) * (key === "seconds" ? views.timeUnit(ex) : 1));
+  },
+  menuGoal: (el) => {
+    const { item } = menu, ex = model.exerciseMap(store.data).get(item.exerciseId);
+    [item.repsMin, item.repsMax] = !el.checked ? [0, 0] : ex?.muscle === "cardio" ? [1200, 1200] : ex?.type === "time" ? [30, 60] : [8, 12];
+    keepScroll(commit); drawMenu();
   },
   menuLink: () => { const list = menuList(); model.toggleLink(list, list.indexOf(menu.item)); keepScroll(commit); drawMenu(); },
   planName: (el) => { planById(route.id).name = el.value.trim() || "Workout"; },
