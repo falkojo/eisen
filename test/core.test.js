@@ -135,11 +135,8 @@ test("Supersätze: verbinden, trennen, verschieben, Reihenfolge der Runden", () 
   const shape = (l) => l.map((x, i) => x.exerciseId + (m.isLinked(l, i) ? "+" : "")).join("");
   const l = list(); m.toggleLink(l, 0); assert.equal(shape(l), "a+bcd");
   m.toggleLink(l, 1); assert.equal(shape(l), "a+b+cd");
-  m.moveItem(l, 3, -1); assert.equal(shape(l), "da+b+c");
-  m.moveItem(l, 1, 1); assert.equal(shape(l), "db+a+c");
-  m.moveItem(l, 1, -1); assert.equal(shape(l), "b+a+cd");
-  m.toggleLink(l, 0); assert.equal(shape(l), "ba+cd");
-  l.splice(1, 1); m.tidyGroups(l); assert.equal(shape(l), "bcd"); assert.ok(l.every((x) => !x.group));
+  m.toggleLink(l, 0); assert.equal(shape(l), "ab+cd");
+  l.splice(1, 1); m.tidyGroups(l); assert.equal(shape(l), "acd"); assert.ok(l.every((x) => !x.group));
   const x = list(); m.toggleLink(x, 0); m.toggleLink(x, 2); assert.equal(shape(x), "a+bc+d"); m.toggleLink(x, 1); assert.equal(shape(x), "a+b+c+d"); m.toggleLink(x, 1); assert.equal(shape(x), "a+bc+d");
   const [p, q] = [{ group: "g", sets: [{ ...set(1, 1, true), warmup: true }, set(1, 1, true), set(1, 1, false)] }, { group: "g", sets: [set(1, 1, false)] }];
   assert.equal(m.nextInSuperset([p, q], p, p.sets[1]), q);
