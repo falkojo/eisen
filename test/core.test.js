@@ -106,6 +106,13 @@ test("Zeiträume: Woche, Monat, Jahr", () => {
   assert.deepEqual(s.trends(d).get("plank"), [60]);
 });
 
+test("Höhepunkte: größter Zuwachs zuerst, ab drei Trainings", () => {
+  const d = m.emptyData();
+  ["2026-12-01", "2026-12-08", "2026-12-15"].forEach((day, i) => d.workouts.push(workout(day, `${day}T18:00`, { [B]: [set(80 + i * 5, 5)], latzug: [set(50 + i * 5, 8)], ...(i && { kniebeuge: [set(100 + i, 5)] }) })));
+  assert.deepEqual(s.highlights(d, new Date("2026-12-20")).map((h) => [h.id, h.plus]), [["latzug", 10], [B, 10]]);
+  assert.deepEqual(s.highlights(d, new Date("2027-06-01")), []);
+});
+
 test("Vorgaben: Übung vor Einstellungen, Plan vor beidem", () => {
   const d = m.emptyData(); Object.assign(d.settings, { sets: 4, repsMin: 5, repsMax: 7, restSec: 90 });
   assert.deepEqual(m.targets(d, B), { sets: 4, repsMin: 5, repsMax: 7, restSec: 90, warmup: 0 });

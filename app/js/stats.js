@@ -45,6 +45,15 @@ export function gain(data, exerciseId, metric, [from, to]) {
   return inside.length ? inside.at(-1)[metric] - start[metric] : 0;
 }
 
+/** Übungen mit dem größten Gewichtszuwachs der letzten 90 Tage: [{ id, plus, since, values }], höchstens fünf, ab drei Trainings. */
+export function highlights(data, now = new Date()) {
+  const from = now - 90 * 864e5, ids = [...exerciseMap(data).values()].filter((e) => e.type === "weight").map((e) => e.id), trained = trends(data);
+  return ids.filter((id) => trained.get(id)?.length >= 3).flatMap((id) => {
+    const past = exerciseHistory(data, id).filter((p) => Date.parse(p.date) >= from), first = past[0]?.topWeight, plus = past.length < 3 || !first ? 0 : past.at(-1).topWeight - first;
+    return plus > 0 ? [{ id, plus, since: past[0].date, values: past.map((p) => p.topWeight), share: plus / first }] : [];
+  }).sort((a, b) => b.share - a.share).slice(0, 5);
+}
+
 const METRICS = ["topWeight", "topReps", "topSeconds", "e1rm", "volume"];
 
 /** Bestwerte einer Übung: { topWeight: { value, date }, ... }. Bei Gleichstand gilt das frühere Datum. */

@@ -8,9 +8,9 @@ import { ask, clock, closeSheet, hideToast, html, icon, lineChart, openSheet, pa
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const filter = { q: "", muscle: "" }, statState = { kind: "month", offset: 0, metric: "count" }, days = { open: false, month: 0 };
+const filter = { q: "", muscle: "" }, statState = { kind: "month", offset: 0, metric: "count" }, days = { open: {}, all: false };
 const DEMO = document.documentElement.dataset.demo !== undefined;
-let picker = null, metric = null, freshId = null, route = {}, trail = [];
+let calendarBack = 0, picker = null, metric = null, freshId = null, route = {}, trail = [];
 
 /* ---------- Navigation ---------- */
 
@@ -321,7 +321,6 @@ const actions = {
   closeSheet: () => { closeSheet(); },
   startPlan: ({ id }) => begin(planById(id)),
   startFree: () => begin(null),
-  begin: () => { if (store.data.plans.length) openSheet(views.chooser(store.data)); else begin(null); },
   templates: () => openSheet(views.templateList()),
   addPlan: () => openSheet(views.planSources()),
   templateInfo: ({ id }) => openSheet(views.templateInfo(store.data, TEMPLATES.find((t) => t.id === id))),
@@ -360,8 +359,10 @@ const actions = {
   statMetric: ({ m }) => { statState.metric = m; keepScroll(render); },
   statPick: ({ n }) => { statState.offset = +n; keepScroll(render); },
   statPage: ({ d }) => { statState.offset = Math.max(0, statState.offset + +d); keepScroll(render); },
-  foldDays: () => { days.open = !days.open; days.month = 0; keepScroll(render); },
-  dayPage: ({ d }) => { days.month = Math.max(0, days.month + +d); keepScroll(render); },
+  foldMonth: ({ m }) => { days.open[m] = !days.open[m]; keepScroll(render); },
+  allMonths: () => { days.all = true; keepScroll(render); },
+  calendar: () => { calendarBack = 0; openSheet(views.calendar(store.data, 0)); },
+  calendarPage: ({ d }) => { calendarBack = Math.max(0, calendarBack + +d); $("sheet").innerHTML = views.calendar(store.data, calendarBack); },
 
   tick: ({ e, s }) => {
     const w = current(), entry = w.entries[+e], set = entry.sets[+s];
