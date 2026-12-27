@@ -15,6 +15,11 @@ button:disabled { opacity: .35; cursor: default }
 h1, h2, h3, dd { font-weight: 700; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance }
 h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+/* iOS gibt der App vom Homescreen beim Start eine Statusleiste zu wenig Höhe (WebKit 301108), die untere Leiste schwebt dann zu hoch.
+   Erst eine Seite in voller Bildschirmhöhe streckt sie. */
+@media (display-mode: standalone), (display-mode: fullscreen) { html { min-height: min(100lvh, calc(100% + var(--safe-t))) } }
+/* Deckende Fläche hinter der Uhr. Ohne sie legt iOS 26 eine Unschärfe über den oberen Rand der Seite. */
+#status { position: fixed; inset: 0 0 auto; z-index: 6; height: var(--safe-t); background: var(--bg) }
 #view, #dock, .top { max-width: 640px; margin-inline: auto }
 #view { padding-bottom: calc(140px + var(--safe-b)) } .resting #view { padding-bottom: calc(190px + var(--safe-b)) }
 .body { padding: 18px 20px 0; display: grid; gap: 14px } .body.first { padding-top: calc(12px + var(--safe-t)) }
@@ -29,7 +34,7 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 
 /* Start */
 .brand h1 { font-size: 30px; font-weight: 800; letter-spacing: -.045em }
-.week { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); margin-inline: -6px } .week li { display: grid; gap: 7px; justify-items: center; font-size: 13px; color: var(--soft) }
+.week { list-style: none; padding: 0; display: flex; justify-content: space-between } .week li { display: grid; gap: 7px; justify-items: center; font-size: 13px; color: var(--soft) }
 .week b, .week button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 600; text-align: center; background: var(--card); color: var(--soft) }
 .week .done button { color: var(--ink); background: var(--field); border: 3px solid var(--bg); box-shadow: 0 0 0 2.5px var(--ice); width: 41px; height: 41px; margin: 1.5px } .week .today span { color: var(--ink); font-weight: 700 } .week .today b { color: var(--ink) }
 .week .done .icon { color: var(--ice); width: 20px; stroke-width: 3 }
@@ -60,8 +65,12 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 
 .aim { color: var(--soft); font-size: 14px }
 .live > div { min-width: 0 } .live h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rest-pill { display: flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 13px; border-radius: 22px; background: var(--field); font-weight: 650 } .live .rest-pill span { color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums } .rest-pill .icon { width: 18px; height: 18px; color: var(--ice) } .live > .round:not(:first-child) { color: var(--soft) } #sheet .back { margin-left: -14px } #sheet .back + h2 { flex: 1 } .row output { color: var(--ice); font-weight: 600; font-size: 17px }
-.wheel { position: relative; display: flex; justify-content: center; align-items: center; gap: 10px; height: 190px; margin: 6px 0 10px } .wheel::before { content: ""; position: absolute; inset: 76px 0; border-radius: 12px; background: var(--field) } .wheel b { position: relative; width: 38px; color: var(--soft); font-weight: 500 }
-.reel { position: relative; width: 74px; height: 190px; padding: 76px 0; overflow-y: scroll; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; outline-offset: -2px; border-radius: 12px; -webkit-mask: linear-gradient(transparent, #000 45% 55%, transparent); mask: linear-gradient(transparent, #000 45% 55%, transparent) } .reel::-webkit-scrollbar { display: none } .reel span { height: 38px; display: grid; place-items: center end; padding-right: 8px; font-size: 24px; font-weight: 600; scroll-snap-align: center }
+/* Jede Spalte füllt die halbe Breite, so greift der Daumen überall. Der Verlauf liegt darüber statt als Maske auf den Spalten, das scrollt am iPhone flüssiger. */
+.wheel { --under: #12151b; position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 240px; margin: 8px 0 10px; touch-action: pan-y } .wheel::before { content: ""; position: absolute; inset: 96px 0; border-radius: 14px; background: var(--field) } .wheel::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--under), transparent 40% 60%, var(--under)) } .wheel b { position: absolute; top: 96px; left: calc(25% + 14px); line-height: 48px; color: var(--soft); font-weight: 500; pointer-events: none } .wheel b:last-child { left: calc(75% + 14px) }
+.reel { position: relative; height: 240px; padding: 96px 0; overflow-y: scroll; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; outline-offset: -2px; border-radius: 14px; -webkit-user-select: none; user-select: none } .reel::-webkit-scrollbar { display: none } .reel span { height: 48px; display: grid; place-items: center end; padding-right: calc(50% - 6px); font-size: 28px; font-weight: 600; scroll-snap-align: center; cursor: pointer }
+.quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px } .quick button { min-height: 46px; border-radius: 14px; background: var(--field); font-weight: 600; text-align: center } .quick [aria-pressed="true"] { background: var(--ice); color: var(--on-ice) }
+/* Bei offenem Blatt bleibt die Seite dahinter stehen. */
+html:has(#sheet[open]) { overflow: hidden }
 .set.warm { min-height: 50px } .set.warm .tick { grid-column: -2 } .set.warm > b, .set.warm .muted { color: var(--soft) } .set input::placeholder { color: #5d6877; font-weight: 500 }
 .linked { border-left: 3px solid var(--ice); padding-left: 14px } .entry.joined { border-top: 0; margin-top: -14px } .super { display: flex; align-items: center; gap: 6px; color: var(--ice); font-size: 14px; font-weight: 600 } .super .icon { width: 18px }
 .sort { display: flex; align-items: center; background: var(--bg) } .sort + .sort { border-top: 1px solid var(--line) } .sort > .row { flex: 1; min-height: 68px } .grip { width: 48px; height: 56px; margin-right: -12px; flex: none; display: grid; place-items: center; color: #6b7686; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab }
@@ -115,5 +124,5 @@ details { margin-top: 10px } summary { cursor: pointer; list-style: none } summa
 .stepper output, .row output { display: block; line-height: 1 } #sheet > .head { margin-bottom: 8px } #sheet > .head + .sorter > .sort:first-child > .row { padding-top: 8px }
 #sheet h3 + .preview { margin-top: 10px } .hero + .week { margin-bottom: 4px } .home > .btn.primary { margin-top: 18px } .lead + .figures { margin-top: 8px }
 .set-of > .super { min-height: 40px } .set-of > .grip { height: 40px } .set-of { padding-top: 6px } .mates > .sort:first-child > .row { min-height: 52px; padding-top: 4px }
-.columns button:last-child { justify-items: end } .columns button:last-child small { justify-self: center }
+.columns b { min-width: 100%; width: max-content } .columns button:last-child b { justify-self: end }
 @media (max-width: 370px) { .area { gap: 14px } .area a { font-size: 22px } }
