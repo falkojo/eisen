@@ -4,6 +4,9 @@
   --bg: #0a0c10; --card: #161a21; --field: #222831; --line: #20252e; --ink: #f1f5f9; --soft: #98a3b3;
   --danger: #ff8080;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+  /* Icons von vor dem 27.12.2026 lassen die Seite unter der Uhr beginnen. iOS 26 zeichnet dort eine Unschärfe, die rund 35 px
+     weiter reicht und sich nicht abschalten lässt, also beginnt der Inhalt erst darunter. Neue Icons haben oben keinen Abstand (0). */
+  --top: calc(var(--safe-t) + min(32px, var(--safe-t)));
 }
 /* Farbe aus den Einstellungen. Alle haben ähnliche Helligkeit und Sättigung wie das Eisblau (OKLCH), nur einen anderen Farbton.
    --ice heißt so, weil Eisblau die erste war. Die Punkte zur Auswahl tragen dasselbe Attribut und zeigen so ihre eigene Farbe. */
@@ -26,11 +29,11 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 /* iOS gibt der App vom Homescreen beim Start eine Statusleiste zu wenig Höhe (WebKit 301108), die untere Leiste schwebt dann zu hoch.
    Erst eine Seite in voller Bildschirmhöhe streckt sie. */
 @media (display-mode: standalone), (display-mode: fullscreen) { html { min-height: min(100lvh, calc(100% + var(--safe-t))) } }
-/* Deckende Fläche hinter der Uhr. Ohne sie legt iOS 26 eine Unschärfe über den oberen Rand der Seite. */
-#status { position: fixed; inset: 0 0 auto; z-index: 6; height: var(--safe-t); background: var(--bg) }
+/* Deckende Fläche am oberen Rand. Nur mit ihr verzichtet iOS 26 bei neuen Icons auf die Unschärfe, sie muss dafür über 10 px hoch sein. */
+#status { position: fixed; inset: 0 0 auto; z-index: 4; height: max(12px, var(--safe-t)); background: var(--bg) }
 #view, #dock, .top { max-width: 640px; margin-inline: auto }
 #view { padding-bottom: calc(140px + var(--safe-b)) } .resting #view { padding-bottom: calc(190px + var(--safe-b)) }
-.body { padding: 18px 20px 0; display: grid; gap: 14px } .body.first { padding-top: calc(12px + var(--safe-t)) }
+.body { padding: 18px 20px 0; display: grid; gap: 14px } .body.first { padding-top: calc(12px + var(--top)) }
 .body > h2, .body > .head:not(:first-child) { margin-top: 22px } #results, #pick-results { display: grid; gap: 6px } #results h2:not(:first-child), #pick-results h2:not(:first-child) { margin-top: 22px }
 .stack { display: grid; gap: 10px } .head { display: flex; align-items: center; justify-content: space-between; gap: 10px } .big { min-height: 44px } .area { display: flex; gap: 18px } .area a { min-height: 44px; display: flex; align-items: center; font-size: 26px; font-weight: 700; letter-spacing: -.03em; color: #5d6877; text-decoration: none } .area [aria-current] { color: var(--ink) } .lead { color: var(--soft) }
 .empty { padding: 40px 0; color: var(--soft); text-align: center } .note { padding: 10px 14px; border-radius: 12px; background: var(--card); font-size: 15px }
@@ -62,8 +65,8 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 
 
 /* Kopfzeile und Training */
-.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: calc(4px + var(--safe-t)) 10px 4px; background: var(--bg) } .top h1 { font-size: 17px; text-align: center; letter-spacing: -.01em }
-.live { border-bottom: 2px solid var(--line); padding-block: calc(6px + var(--safe-t)) 8px; padding-right: 20px } .live > div { flex: 1 } .live h1 { text-align: start } .live span { color: var(--soft); font-size: 14px } .live .btn { min-height: 44px; background: none; color: var(--ice); padding-inline: 8px; margin-right: -8px } .progress { position: absolute; left: 0; bottom: -2px; height: 2px; background: var(--ice); transition: width .3s }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: calc(4px + var(--top)) 10px 4px; background: var(--bg) } .top h1 { font-size: 17px; text-align: center; letter-spacing: -.01em }
+.live { border-bottom: 2px solid var(--line); padding-block: calc(6px + var(--top)) 8px; padding-right: 20px } .live > div { flex: 1 } .live h1 { text-align: start } .live span { color: var(--soft); font-size: 14px } .live .btn { min-height: 44px; background: none; color: var(--ice); padding-inline: 8px; margin-right: -8px } .progress { position: absolute; left: 0; bottom: -2px; height: 2px; background: var(--ice); transition: width .3s }
 .entry { display: grid; gap: 4px; padding-bottom: 14px } .entry + .entry { border-top: 1px solid var(--line); padding-top: 16px } .entry h2 { font-size: 23px; hyphens: auto; overflow-wrap: anywhere; letter-spacing: -.03em } .entry .round { margin-right: -10px; color: var(--soft) } .title { flex: 1; min-height: 44px } .entry .tools { margin: 0 } .entry .tools .round { width: 40px }
 .sets { display: grid; margin-top: 6px } .labels, .set { display: grid; grid-template-columns: 26px minmax(66px, 1fr) 80px 66px 48px; gap: 8px; align-items: center } .time .labels, .time .set { grid-template-columns: 26px 1fr 100px 48px }
 .labels { font-size: 13px; color: var(--soft); text-align: center; padding-bottom: 4px } .labels span:nth-child(-n + 2), .set span { text-align: start } .labels span:first-child { font-size: 0 } .set { min-height: 58px } .set > b { font-weight: 500; color: var(--soft) }
@@ -74,8 +77,9 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 .aim { color: var(--soft); font-size: 14px }
 .live > div { min-width: 0 } .live h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rest-pill { display: flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 13px; border-radius: 22px; background: var(--field); font-weight: 650 } .live .rest-pill span { color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums } .rest-pill .icon { width: 18px; height: 18px; color: var(--ice) } .live > .round:not(:first-child) { color: var(--soft) } #sheet .back { margin-left: -14px } #sheet .back + h2 { flex: 1 } .row output { color: var(--ice); font-weight: 600; font-size: 17px }
 /* Jede Spalte füllt die halbe Breite, so greift der Daumen überall. Der Verlauf liegt darüber statt als Maske auf den Spalten, das scrollt am iPhone flüssiger. */
-.wheel { --under: #12151b; position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 240px; margin: 8px 0 10px; touch-action: pan-y } .wheel::before { content: ""; position: absolute; inset: 96px 0; border-radius: 14px; background: var(--field) } .wheel::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--under), transparent 40% 60%, var(--under)) } .wheel b { position: absolute; top: 96px; left: calc(25% + 14px); line-height: 48px; color: var(--soft); font-weight: 500; pointer-events: none } .wheel b:last-child { left: calc(75% + 14px) }
+.wheel { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 240px; margin: 8px 0 10px; touch-action: pan-y } .wheel::before { content: ""; position: absolute; inset: 96px 0; border-radius: 14px; background: var(--field) } .wheel::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#12151b, #12151b00 40% 60%, #12151b) } .wheel b { position: absolute; top: 96px; left: calc(25% + 14px); line-height: 48px; color: var(--soft); font-weight: 500; pointer-events: none } .wheel b:last-child { left: calc(75% + 14px) }
 .reel { position: relative; height: 240px; padding: 96px 0; overflow-y: scroll; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; outline-offset: -2px; border-radius: 14px; -webkit-user-select: none; user-select: none } .reel::-webkit-scrollbar { display: none } .reel span { height: 48px; display: grid; place-items: center end; padding-right: calc(50% - 6px); font-size: 28px; font-weight: 600; scroll-snap-align: center; cursor: pointer }
+.drum { position: relative; height: 240px; overflow: hidden; touch-action: none; border-radius: 14px; outline-offset: -2px; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none } .drum span { position: absolute; top: 96px; left: 0; right: calc(50% - 6px); line-height: 48px; text-align: right; font-size: 28px; font-weight: 600; will-change: transform }
 .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px } .quick button { min-height: 46px; border-radius: 14px; background: var(--field); font-weight: 600; text-align: center } .quick [aria-pressed="true"] { background: var(--ice); color: var(--on-ice) }
 /* Bei offenem Blatt bleibt die Seite dahinter stehen. */
 html:has(#sheet[open]) { overflow: hidden }
