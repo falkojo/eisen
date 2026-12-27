@@ -82,7 +82,7 @@ function weekCard(data, now) {
 /** Monatszeilen mit Anzahl, zum Aufklappen. */
 function monthRows(done, { open, all }) {
   const months = new Map();
-  for (const w of done.toReversed()) { const key = stats.dayKey(w.startedAt).slice(0, 7); months.set(key, [...(months.get(key) ?? []), w]); }
+  for (const w of done.slice().reverse()) { const key = stats.dayKey(w.startedAt).slice(0, 7); months.set(key, [...(months.get(key) ?? []), w]); }
   const list = [...months];
   return html`${list.slice(0, all ? undefined : 6).map(([key, workouts]) => html`<button class="month" data-act="foldMonth" data-m="${key}" aria-expanded="${!!open[key]}"><span>${dateText(workouts[0].startedAt, { month: "long", year: "numeric" })}</span><span>${workouts.length}×</span></button>
     ${open[key] && html`<div class="lines">${workouts.map((w) => html`<button class="row" data-act="go" data-to="verlauf-${w.id}"><span><b>${w.name}</b><small>${dateText(w.startedAt)}, ${minutes(w)} min</small></span>${icon("next")}</button>`)}</div>`}`)}
@@ -269,7 +269,7 @@ export function exercise(data, ex, metric, back) {
         ${Object.keys(options).length > 1 && html`<div class="segments">${Object.entries(options).map(([k, name]) => html`<button data-act="metric" data-m="${k}" aria-pressed="${k === metric}">${name}</button>`)}</div>`}
         <div class="chart" id="chart"></div>`
       : html`<p class="empty">Not trained yet</p>`}
-      ${past.length > 0 && html`<details><summary class="month"><span>Workouts</span><span>${past.length}×</span></summary><div class="lines">${past.toReversed().map((p) => html`<button class="row" data-act="go" data-to="verlauf-${p.workoutId}"><span><b>${dateText(p.date)}</b><small>${p.sets.map((s) => setText(ex.type, s)).join(", ")}</small></span>${icon("next")}</button>`)}</div></details>`}</section>`;
+      ${past.length > 0 && html`<details><summary class="month"><span>Workouts</span><span>${past.length}×</span></summary><div class="lines">${past.slice().reverse().map((p) => html`<button class="row" data-act="go" data-to="verlauf-${p.workoutId}"><span><b>${dateText(p.date)}</b><small>${p.sets.map((s) => setText(ex.type, s)).join(", ")}</small></span>${icon("next")}</button>`)}</div></details>`}</section>`;
 }
 
 /* ---------- Statistik ---------- */
