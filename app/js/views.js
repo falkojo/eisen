@@ -321,8 +321,8 @@ export function settings(data, persistent) {
       <label class="row"><span><b>Rest starts automatically</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
       <label class="row"><span><b>Sound when rest ends</b></span><input type="checkbox" class="switch" id="sound" data-in="toggle" data-key="sound" ${s.sound ? "checked" : ""}></label>
       <div class="colors"><b>Colour</b><div>${Object.entries(COLORS).map(([k, name]) => html`<button data-act="color" data-color="${k}" aria-pressed="${k === s.color}" aria-label="${name}">${icon("check")}</button>`)}</div></div></div>
-    <h2>Backup</h2>${s.lastBackup && html`<p class="muted">Last saved: ${ago(s.lastBackup)}</p>`}
+    <h2 class="only-real">Backup</h2>${s.lastBackup && html`<p class="muted only-real">Last saved: ${ago(s.lastBackup)}</p>`}
     ${!persistent && html`<p class="note">This browser is not saving anything permanently right now.</p>`}
-    <div class="stack"><button class="btn primary" data-act="backup">Save backup</button><label class="btn">Restore backup<input type="file" id="restore" data-in="restore" accept=".json,application/json" hidden></label></div>
-    <button class="link quiet center" data-act="wipe">Delete all data</button></section>`;
+    <div class="stack only-real"><button class="btn primary" data-act="backup">Save backup</button><label class="btn">Restore backup<input type="file" id="restore" data-in="restore" accept=".json,application/json" hidden></label></div>
+    <button class="link quiet center only-real" data-act="wipe">Delete all data</button></section>`;
 }
