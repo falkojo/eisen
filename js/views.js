@@ -42,50 +42,64 @@ const top = (title, back, action = "") => html`<header class="top">
 
 /* ---------- Start ---------- */
 
+/** Ein Satz, der den Stand der Woche zusammenfasst. */
+function headline(total, count, goal, streak) {
+  if (!total) return "Bereit für dein erstes Training?";
+  if (count >= goal) return "Wochenziel geschafft!";
+  if (count) return `Noch ${goal - count} bis zum Wochenziel`;
+  return streak > 1 ? `Mach die ${streak + 1}. Woche in Folge voll` : "Neue Woche, neuer Start";
+}
+
+/** days: { open: { "2026-12": true }, all: auch ältere Monate zeigen } */
 export function start(data, demo, days) {
-  const now = new Date(), week = stats.weekKey(now), known = exerciseMap(data);
-  const done = stats.finished(data), goal = data.settings.weekGoal, streak = stats.weekStreak(data, now);
+  const now = new Date(), week = stats.weekKey(now), done = stats.finished(data), streak = stats.weekStreak(data, now);
   const byDay = new Map(done.map((w) => [stats.dayKey(w.startedAt), w.id]));
   const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
   const [y, m, d] = week.split("-").map(Number);
-  const names = (p) => p.items.map((i) => exerciseName(known, i.exerciseId).replace(/ \(.*/, "")).join(", ") || "Noch keine Übungen";
+  const planRow = (act, id, name, hint) => html`<div class="plan"><button class="go" data-act="${act}" data-id="${id}" aria-label="${name} starten"><i>${icon("play")}</i><span><b>${name}</b>${hint && html`<small>${hint}</small>`}</span></button>${id && html`<button class="round" data-act="go" data-to="plan-${id}" aria-label="${name} bearbeiten">${icon("more")}</button>`}</div>`;
+  const when = (p) => { const last = done.findLast((w) => w.planId === p.id); return last ? `Zuletzt ${ago(last.startedAt)}` : plural(p.items.length, "Übung", "Übungen"); };
   return html`<section class="body first home">
-      <div class="head brand"><h1>Duo</h1><button class="round" data-act="go" data-to="einstellungen" aria-label="Einstellungen">${icon("gear")}</button></div>
+      <div class="head brand"><h1>Duo</h1><div class="bubbles"><button class="round" data-act="go" data-to="einstellungen" aria-label="Einstellungen">${icon("gear")}</button><button class="round" data-act="calendar" aria-label="Kalender">${icon("calendar")}</button><button class="round" data-act="addPlan" aria-label="Neuer Plan">${icon("plus")}</button></div></div>
+      <div class="hero"><h2>${headline(done.length, count, data.settings.weekGoal, streak)}</h2>${streak > 1 && html`<p>${icon("flame")}${streak} Wochen in Folge</p>`}</div>
       <ol class="week" aria-label="Diese Woche">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((name, i) => {
         const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
-        return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, Training ansehen">${number}</button>` : html`<b>${number}</b>`}<span>${name}</span></li>`;
+        return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, Training ansehen">${icon("check")}</button>` : html`<b>${number}</b>`}<span>${name}</span></li>`;
       })}</ol>
-      <p class="goal"><span>${count >= goal ? "Wochenziel erreicht" : `${count} von ${goal} Trainings diese Woche`}</span>${streak > 1 && html`<span class="muted">${streak} Wochen in Folge</span>`}</p>
-      ${!data.active && html`<button class="btn primary wide" data-act="begin">Training starten</button>`}
-      <div class="head"><h2>Meine Pläne</h2><button class="round" data-act="${data.plans.length ? "addPlan" : "newPlan"}" aria-label="Neuer Plan">${icon("plus")}</button></div>
-      ${data.plans.length ? html`<div class="lines">${data.plans.map((p) => html`<button class="row plan" data-act="go" data-to="plan-${p.id}"><span><b>${p.name}</b><small>${names(p)}</small></span>${icon("next")}</button>`)}</div>`
-      : html`<button class="btn wide" data-act="newPlan">Plan erstellen</button>`}
-      ${!data.plans.length && html`<button class="link quiet center" data-act="templates">Vorlagen ansehen</button>`}
-      ${done.length > 0 && trainingDays(data, done, days)}
+      ${data.plans.length ? html`<div class="plans">${data.plans.map((p) => planRow("startPlan", p.id, p.name, when(p)))}${planRow("startFree", "", "Ohne Plan", "")}</div>`
+      : html`<div class="stack"><button class="btn primary wide" data-act="startFree">Training starten</button><button class="btn wide" data-act="newPlan">Plan erstellen</button><button class="link quiet center" data-act="templates">Vorlagen ansehen</button></div>`}
+      ${highlight(data, now)}
+      ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
       ${demo && !done.length && html`<button class="link center" data-act="loadDemo">Beispieldaten laden</button>`}
     </section>`;
 }
 
-/** Aufklappbar: Kalender und Trainings eines Monats. days: { open, month (Monate zurück) } */
-function trainingDays(data, done, { open, month }) {
-  const now = new Date(), [from, to] = stats.period("month", month, now), y = from.getFullYear(), m = from.getMonth();
-  const cal = stats.calendar(data, y, m + 1), blanks = (from.getDay() + 6) % 7, length = new Date(y, m + 1, 0).getDate();
-  const list = done.filter((w) => Date.parse(w.startedAt) >= from && Date.parse(w.startedAt) < to).reverse();
-  return html`<button class="fold" data-act="foldDays" aria-expanded="${open}"><h2>Trainingstage</h2><span>${done.length}</span>${icon("next")}</button>
-    ${open && html`${pager("dayPage", dateText(from, { month: "long", year: "numeric" }), month === 0, from, done)}
-      <div class="calendar">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((d) => html`<small>${d}</small>`)}${Array.from({ length: blanks }, () => html`<span></span>`)}${Array.from({ length }, (_, i) => {
-        const key = stats.dayKey(new Date(y, m, i + 1)), hit = cal[key];
-        return hit ? html`<button data-act="go" data-to="verlauf-${hit.at(-1)}" aria-label="${i + 1}., Training ansehen">${i + 1}</button>` : html`<span class="${key === stats.dayKey(now) ? "today" : ""}">${i + 1}</span>`;
-      })}</div>
-      <h3 class="count">${plural(list.length, "Training", "Trainings")}</h3>
-      <div class="lines">${list.map((w) => html`<button class="row" data-act="go" data-to="verlauf-${w.id}"><span><b>${w.name}</b><small>${dateText(w.startedAt)}, ${minutes(w)} Min.</small></span>${icon("next")}</button>`)}</div>`}`;
+/** Eine Übung mit deutlichem Zuwachs, jeden Tag eine andere aus den besten fünf. */
+function highlight(data, now) {
+  const best = stats.highlights(data, now), pick = best[Math.floor(now / 864e5) % best.length];
+  if (!pick) return "";
+  return html`<button class="highlight" data-act="go" data-to="uebung-${pick.id}"><span><small>${exerciseMap(data).get(pick.id).name}</small><b>+${fmt(pick.plus)} kg</b><small>seit ${dateText(pick.since, { day: "numeric", month: "long" })}</small></span>${sparkline(pick.values)}</button>`;
 }
 
-/** Auswahl nach „Training starten“. */
-export const chooser = (data) => html`<h2>Was trainierst du?</h2><div class="lines">${data.plans.map((p) => {
-  const last = stats.finished(data).findLast((w) => w.planId === p.id);
-  return html`<button class="row" data-act="startPlan" data-id="${p.id}"><span><b>${p.name}</b><small>${last ? `Zuletzt ${ago(last.startedAt)}` : "Noch nicht trainiert"}</small></span>${icon("next")}</button>`;
-})}<button class="row" data-act="startFree"><span><b>Ohne Plan</b></span>${icon("next")}</button></div>`;
+/** Monatszeilen mit Anzahl, zum Aufklappen. */
+function monthRows(done, { open, all }) {
+  const months = new Map();
+  for (const w of done.toReversed()) { const key = stats.dayKey(w.startedAt).slice(0, 7); months.set(key, [...(months.get(key) ?? []), w]); }
+  const list = [...months];
+  return html`${list.slice(0, all ? undefined : 6).map(([key, workouts]) => html`<button class="month" data-act="foldMonth" data-m="${key}" aria-expanded="${!!open[key]}"><span>${dateText(workouts[0].startedAt, { month: "long", year: "numeric" })}</span><span>${workouts.length}×</span></button>
+    ${open[key] && html`<div class="lines">${workouts.map((w) => html`<button class="row" data-act="go" data-to="verlauf-${w.id}"><span><b>${w.name}</b><small>${dateText(w.startedAt)}, ${minutes(w)} Min.</small></span>${icon("next")}</button>`)}</div>`}`)}
+    ${!all && list.length > 6 && html`<button class="link quiet" data-act="allMonths">Ältere zeigen</button>`}`;
+}
+
+/** Kalender eines Monats. back: Monate zurück. */
+export function calendar(data, back) {
+  const now = new Date(), done = stats.finished(data), [from] = stats.period("month", back, now), y = from.getFullYear(), m = from.getMonth();
+  const cal = stats.calendar(data, y, m + 1), blanks = (from.getDay() + 6) % 7, length = new Date(y, m + 1, 0).getDate(), count = Object.values(cal).flat().length;
+  return html`${pager("calendarPage", dateText(from, { month: "long", year: "numeric" }), back === 0, from, done)}
+    <div class="calendar">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((d) => html`<small>${d}</small>`)}${Array.from({ length: blanks }, () => html`<span></span>`)}${Array.from({ length }, (_, i) => {
+      const key = stats.dayKey(new Date(y, m, i + 1)), hit = cal[key];
+      return hit ? html`<button data-act="go" data-to="verlauf-${hit.at(-1)}" aria-label="${i + 1}., Training ansehen">${i + 1}</button>` : html`<span class="${key === stats.dayKey(now) ? "today" : ""}">${i + 1}</span>`;
+    })}</div><p class="count">${count}×</p>`;
+}
 
 const templateRows = () => TEMPLATES.map((t) =>
   html`<button class="row" data-act="templateInfo" data-id="${t.id}"><span><b>${t.name}</b><small>${t.hint}</small></span>${icon("next")}</button>`);
@@ -240,7 +254,7 @@ const periodName = (kind, [from, to]) => {
 };
 const periodShort = (kind, [from]) => (kind === "year" ? from.getFullYear() : kind === "month" ? dateText(from, { month: "short" }) : `${from.getDate()}.${from.getMonth() + 1}.`);
 /** Blättern in Zeiträumen. from: Beginn des gezeigten, vor das erste Training geht es nicht zurück. */
-const pager = (act, label, atEnd, from, done) => html`<div class="pager"><button class="round" data-act="${act}" data-d="1" aria-label="Zurück" ${from <= Date.parse(done[0].startedAt) ? "disabled" : ""}>${icon("back")}</button><h2>${label}</h2><button class="round" data-act="${act}" data-d="-1" aria-label="Weiter" ${atEnd ? "disabled" : ""}>${icon("next")}</button></div>`;
+const pager = (act, label, atEnd, from, done) => html`<div class="pager"><button class="round" data-act="${act}" data-d="1" aria-label="Zurück" ${!done.length || from <= Date.parse(done[0].startedAt) ? "disabled" : ""}>${icon("back")}</button><h2>${label}</h2><button class="round" data-act="${act}" data-d="-1" aria-label="Weiter" ${atEnd ? "disabled" : ""}>${icon("next")}</button></div>`;
 
 /** Zuwachs im Zeitraum gegenüber dem letzten Mal davor, zum Beispiel "+2,5 kg". */
 function gain(data, ex, range) {
@@ -263,7 +277,7 @@ export function statistics(data, { kind, offset, metric }) {
     ${pager("statPage", periodName(kind, chosen.range), offset === 0, chosen.range[0], done)}
     <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b><small>zuvor ${show(before)}</small></button>`)}</div>
     <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] ? text(c.sum) : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
-    ${sum.count > 0 && html`<h2>Fortschritt</h2><div class="lines">${sum.exercises.slice(0, 5).filter(([id]) => known.has(id)).map(([id, n]) => exerciseRow(known.get(id), trends.get(id), [`${n} Mal`, gain(data, known.get(id), chosen.range)].filter(Boolean).join(", ")))}</div>
+    ${sum.count > 0 && html`<h2>Fortschritt</h2><div class="lines">${sum.exercises.slice(0, 5).filter(([id]) => known.has(id)).map(([id, n]) => exerciseRow(known.get(id), trends.get(id), [`${n}×`, gain(data, known.get(id), chosen.range)].filter(Boolean).join(", ")))}</div>
     <h2>Sätze pro Muskel</h2>
     <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / top) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>`}</section>`;
 }
