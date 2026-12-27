@@ -12,7 +12,7 @@ import { EXERCISES, MUSCLES, OLD_EQUIPMENT } from "./exercises.js";
 
 const uid = () => globalThis.crypto.randomUUID();
 
-export const DEFAULT_SETTINGS = { weekGoal: 3, sound: true, lastBackup: null, autoRest: true };
+export const DEFAULT_SETTINGS = { color: "blue", weekGoal: 3, sound: true, lastBackup: null, autoRest: true };
 /** Startwerte einer Übung, bis im Plan oder Training etwas anderes eingestellt wird. */
 const START = { sets: 3, repsMin: 0, repsMax: 0, restSec: 120, warmup: 0 };
 

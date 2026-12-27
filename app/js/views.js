@@ -53,7 +53,7 @@ function headline(total, count, goal, streak) {
 }
 
 /** days: { open: { "2026-12": true }, all: auch ältere Monate zeigen } */
-export function start(data, demo, days) {
+export function start(data, days) {
   const now = new Date(), week = stats.weekKey(now), done = stats.finished(data), streak = stats.weekStreak(data, now);
   const byDay = new Map(done.map((w) => [stats.dayKey(w.startedAt), w.id]));
   const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
@@ -69,7 +69,6 @@ export function start(data, demo, days) {
       <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Empty workout</b></span></button></div></div>
       ${done.length > 0 && weekCard(data, now)}
       ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
-      ${demo && !done.length && html`<button class="link center" data-act="loadDemo">Load sample data</button>`}
     </section>`;
 }
 
@@ -311,13 +310,17 @@ export function statistics(data, { kind, offset, metric }) {
 
 /* ---------- Einstellungen ---------- */
 
+/** Farben der App, die Werte stehen in style.css. */
+const COLORS = { blue: "Ice blue", mint: "Mint", peach: "Peach", red: "Red", pink: "Pink", lavender: "Lavender" };
+
 export function settings(data, persistent) {
   const s = data.settings;
   const stepper = (key, label, unit, step, min, max) => html`<div class="row"><span><b>${label}</b></span><div class="stepper"><button class="round" data-act="step" data-key="${key}" data-d="${-step}" data-min="${min}" data-max="${max}" aria-label="Decrease ${label}">−</button><output>${fmt(s[key])}${unit}</output><button class="round" data-act="step" data-key="${key}" data-d="${step}" data-min="${min}" data-max="${max}" aria-label="Increase ${label}">+</button></div></div>`;
   return html`${top("Settings", "start")}<section class="body">
     <div class="lines">${stepper("weekGoal", "Workouts per week", "", 1, 1, 7)}
       <label class="row"><span><b>Rest starts automatically</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
-      <label class="row"><span><b>Sound when rest ends</b></span><input type="checkbox" class="switch" id="sound" data-in="toggle" data-key="sound" ${s.sound ? "checked" : ""}></label></div>
+      <label class="row"><span><b>Sound when rest ends</b></span><input type="checkbox" class="switch" id="sound" data-in="toggle" data-key="sound" ${s.sound ? "checked" : ""}></label>
+      <div class="colors"><b>Colour</b><div>${Object.entries(COLORS).map(([k, name]) => html`<button data-act="color" data-color="${k}" aria-pressed="${k === s.color}" aria-label="${name}">${icon("check")}</button>`)}</div></div></div>
     <h2>Backup</h2>${s.lastBackup && html`<p class="muted">Last saved: ${ago(s.lastBackup)}</p>`}
     ${!persistent && html`<p class="note">This browser is not saving anything permanently right now.</p>`}
     <div class="stack"><button class="btn primary" data-act="backup">Save backup</button><label class="btn">Restore backup<input type="file" id="restore" data-in="restore" accept=".json,application/json" hidden></label></div>

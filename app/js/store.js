@@ -2,8 +2,8 @@
 import { emptyData, normalize } from "./model.js";
 
 // Der Name stammt aus der ersten Version. Nicht ändern, sonst fehlen die gespeicherten Trainings.
-// Die Vorschau bekommt einen eigenen Bereich.
-const KEY = document.documentElement.dataset.demo === undefined ? "eisen-data" : "duo-vorschau";
+// Die Probeversion bekommt einen eigenen Bereich, jeden Tag einen neuen, damit die Beispieltrainings immer bis heute reichen.
+const KEY = document.documentElement.dataset.demo === undefined ? "eisen-data" : `duo-probe-${new Date().toLocaleDateString("sv-SE")}`;
 let timer = null, onError = () => {};
 
 export let data = emptyData();
