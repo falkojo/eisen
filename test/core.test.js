@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { TEMPLATES } from "../app/js/templates.js";
+import { stamped } from "../tools/release.js";
+import { EXERCISES, MUSCLES } from "../app/js/exercises.js";
+import * as m from "../app/js/model.js";
+import * as s from "../app/js/stats.js";
+
+const set = (weight, reps, done = true) => ({ weight, reps, seconds: 0, done });
+const workout = (id, date, entries, ended = true) => ({
+  id, planId: null, name: id, startedAt: new Date(date).toISOString(),
+  endedAt: ended ? new Date(date).toISOString() : null,
+  entries: Object.entries(entries).map(([exerciseId, sets]) => ({ exerciseId, restSec: 90, note: "", sets })),
+});
+const B = "bankdruecken-lh";
+const data = () => ({ ...m.emptyData(), workouts: [
+  workout("b", "2026-12-23T18:00", { [B]: [set(82.5, 5), set(80, 8), set(200, 1, false)], plank: [{ weight: 0, reps: 0, seconds: 60, done: true }] }),
+  workout("a", "2026-12-21T00:30", { [B]: [set(80, 5), set(80, 5)] }),
+  workout("offen", "2026-12-24T18:00", { [B]: [set(150, 5)] }, false),
+  workout("sonntag", "2026-12-20T23:30", { kniebeuge: [set(100, 5)] }),
+] });
+
+test("Übungsliste ist gültig", () => {
+  assert.equal(new Set(EXERCISES.map((e) => e.id)).size, EXERCISES.length);
+  for (const e of EXERCISES) {
+    for (const x of [e.muscle, ...e.secondary]) assert.ok(MUSCLES[x], `${e.id}: ${x}`);
+    assert.ok(["weight", "bodyweight", "time"].includes(e.type));
+    assert.ok(!e.secondary.includes(e.muscle));
+  }
+  for (const k of Object.keys(MUSCLES)) assert.ok(EXERCISES.some((e) => e.muscle === k), k);
+});
+
+test("1RM", () => {
+  assert.equal(s.oneRepMax(100, 1), 100);
+  assert.equal(s.oneRepMax(90, 10), 120);
+  assert.equal(s.oneRepMax(50, 13), null);
+  assert.equal(s.oneRepMax(0, 5), null);
+});
+
+test("Letzte Werte: neuestes beendetes Training, nur erledigte Sätze", () => {
+  assert.deepEqual(m.lastSets(data(), B).map((x) => x.weight), [82.5, 80]);
+  assert.deepEqual(m.lastSets(data(), "dips"), []);
+});
+
+test("Training starten füllt vor und beenden räumt auf", () => {
+  const plan = m.newPlan("Push", [{ exerciseId: B, sets: 3 }, { exerciseId: "dips", repsMin: 6 }]);
+  const w = m.startWorkout(data(), plan, new Date("2026-12-27T18:00"));
+  assert.deepEqual(w.entries[0].sets.map((x) => [x.weight, x.reps, x.done]), [[82.5, 5, false], [80, 8, false], [80, 8, false]]);
+  assert.equal(w.entries[1].sets[0].reps, 6);
+  w.entries[0].sets[0].done = true;
+  const f = m.finishWorkout(w);
+  assert.ok(f.endedAt);
+  assert.equal(f.entries.length, 1);
+  assert.equal(f.entries[0].sets.length, 1);
+  assert.equal(w.entries.length, 2);
+});
+
+test("Verlauf und Rekorde", () => {
+  const h = s.exerciseHistory(data(), B);
+  assert.deepEqual(h.map((p) => p.workoutId), ["a", "b"]);
+  assert.equal(h[0].volume, 800);
+  const r = s.records(data(), B);
+  assert.equal(r.topWeight.value, 82.5);
+  assert.ok(Math.abs(r.e1rm.value - 80 * (1 + 8 / 30)) < 1e-9);
+  assert.equal(s.records(data(), "plank").topSeconds.value, 60);
+});
+
+test("Neue Rekorde, Erstausführung zählt nicht", () => {
+  assert.deepEqual(s.newRecords(data(), "b").map((r) => r.metric), ["topWeight", "topReps", "e1rm", "volume"]);
+  assert.deepEqual(s.newRecords(data(), "a"), []);
+});
+
+test("Wochensätze: Woche beginnt Montag, Nebenmuskeln halb", () => {
+  assert.deepEqual(s.weeklyMuscleSets(data(), new Date("2026-12-27T12:00")), { brust: 4, trizeps: 2, schultern: 2, core: 1 });
+  assert.equal(s.weekKey(new Date("2027-01-01T12:00")), "2026-12-28");
+});
+
+test("Eigene Übungen zählen mit", () => {
+  const d = data(), e = m.newExercise({ name: "Meine", muscle: "waden" });
+  d.customExercises.push(e);
+  d.workouts.push(workout("x", "2026-12-26T10:00", { [e.id]: [set(10, 10)] }));
+  assert.equal(s.weeklyMuscleSets(d, new Date("2026-12-26T12:00")).waden, 1);
+});
+
+test("Kalender in Ortszeit, ohne offene Trainings", () => {
+  assert.deepEqual(s.calendar(data(), 2026, 12), { "2026-12-20": ["sonntag"], "2026-12-21": ["a"], "2026-12-23": ["b"] });
+});
+
+test("Wochenverlauf und Serie", () => {
+  const now = new Date("2026-12-27T12:00");
+  assert.deepEqual(s.weeklyTotals(data(), 3, now).map((w) => [w.week, w.count]), [["2026-12-07", 0], ["2026-12-14", 1], ["2026-12-21", 2]]);
+  assert.equal(s.weekStreak(data(), now), 2);
+  assert.equal(s.weekStreak(data(), new Date("2026-12-29T12:00")), 2);
+  assert.equal(s.weekStreak(data(), new Date("2027-01-05T12:00")), 0);
+});
+
+test("Hantelscheiben pro Seite", () => {
+  assert.deepEqual(m.platesPerSide(82.5), [25, 5, 1.25]);
+  assert.deepEqual(m.platesPerSide(20), []);
+  assert.equal(m.platesPerSide(15), null);
+  assert.equal(m.platesPerSide(81), null);
+});
+
+test("Backup: hin und zurück gleich, fremde Dateien abgelehnt, Kaputtes bereinigt", () => {
+  const d = { ...data(), workouts: data().workouts.filter((w) => w.endedAt) };
+  assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);
+  for (const bad of [null, [], {}, "x", { plans: [], workouts: [], version: 2 }]) assert.throws(() => m.normalize(bad));
+  const dirty = m.normalize({ plans: [null, { id: 1, items: [{}] }], workouts: [{ id: "x" }, null], customExercises: [{ id: "a", name: "A", muscle: "nix" }], settings: null });
+  assert.deepEqual([dirty.plans.length, dirty.plans[0].items.length, dirty.workouts.length, dirty.customExercises.length, dirty.settings.weekGoal], [1, 0, 0, 0, 3]);
+});
+
+test("Vorlagen nutzen nur bekannte Übungen", () => {
+  const ids = new Set(EXERCISES.map((e) => e.id));
+  for (const t of TEMPLATES) for (const [, items] of t.plans) for (const [id] of items) assert.ok(ids.has(id), id);
+});
+
+test("Service Worker ist aktuell (sonst: npm run release)", () => {
+  assert.equal(readFileSync(new URL("../app/sw.js", import.meta.url), "utf8"), stamped());
+});

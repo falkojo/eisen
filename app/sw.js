@@ -1,0 +1,15 @@
+// Hält die App offline verfügbar. VERSION und FILES schreibt `npm run release`.
+const VERSION = "8f95c95befa8";
+const FILES = ["./","fonts/archivo.woff2","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","index.html","js/app.js","js/demo.js","js/exercises.js","js/model.js","js/stats.js","js/store.js","js/templates.js","js/ui.js","js/views.js","manifest.webmanifest","style.css"];
+const CACHE = `eisen-${VERSION}`;
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("eisen-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true })).then((hit) => hit ?? fetch(e.request)));
+});

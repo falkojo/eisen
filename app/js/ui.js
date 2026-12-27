@@ -1,0 +1,93 @@
+// Kleine Helfer für Darstellung: sicheres HTML, Formatierung, Dialoge, Diagramm.
+class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const part = (v) =>
+  v instanceof Raw ? v.s : Array.isArray(v) ? v.map(part).join("") : v == null || v === false ? "" : String(v).replace(/[&<>"']/g, (c) => ESC[c]);
+
+/** Template-Tag: alles Eingesetzte wird maskiert, außer es stammt selbst aus html``. */
+export const html = (strings, ...values) => new Raw(strings.reduce((out, s, i) => out + part(values[i - 1]) + s));
+
+const ICONS = {
+  bar: "M2 12h20M6 7v10M9 5v14M15 5v14M18 7v10", list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
+  chart: "M4 20V11M10 20V4M16 20v-6M21 20H3", gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+  check: "M5 12.5l4.5 4.5L19 7.5", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", more: "M5 12h.01M12 12h.01M19 12h.01",
+  up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", trash: "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13", close: "M6 6l12 12M18 6L6 18",
+  star: "M12 3.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 17l-5.4 3 1.2-6-4.5-4.2 6.1-.7z",
+};
+export const icon = (name) => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
+export const fmt = (n, digits = 2) => Number(n).toLocaleString("de-DE", { maximumFractionDigits: digits });
+export const parseNum = (s) => { const n = parseFloat(String(s).replace(",", ".")); return Number.isFinite(n) && n >= 0 ? Math.min(n, 9999) : 0; };
+export const clock = (sec) => {
+  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = (x) => String(x).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+};
+export const dateText = (d, options = { weekday: "short", day: "numeric", month: "short" }) => new Date(d).toLocaleDateString("de-DE", options);
+export const minutes = (w) => Math.max(1, Math.round((Date.parse(w.endedAt) - Date.parse(w.startedAt)) / 60000));
+export const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+export function ago(date) {
+  const day = (d) => { const x = new Date(d); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()); };
+  const n = Math.round((day(Date.now()) - day(date)) / 864e5);
+  return n <= 0 ? "heute" : n === 1 ? "gestern" : n < 14 ? `vor ${n} Tagen` : `vor ${Math.floor(n / 7)} Wochen`;
+}
+
+export const hideToast = () => document.getElementById("toast").classList.remove("show");
+
+export function toast(message) {
+  const el = document.getElementById("toast");
+  el.textContent = message; el.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+const dialog = () => document.getElementById("sheet");
+export function openSheet(content, className = "") {
+  const d = dialog();
+  d.className = className; d.innerHTML = content;
+  if (!d.open) d.showModal();
+  d.focus({ preventScroll: true }); // sonst klappt am Handy sofort die Tastatur auf
+  d.scrollTop = 0;
+}
+export const closeSheet = () => dialog().open && dialog().close();
+
+/** Rückfrage im App-Stil. Liefert true oder false. */
+export function ask(title, text, yes, danger = false) {
+  return new Promise((resolve) => {
+    openSheet(html`<h2>${title}</h2><p>${text}</p>
+      <div class="stack"><button class="btn ${danger ? "danger" : "primary"}" value="yes">${yes}</button><button class="btn" value="no">Abbrechen</button></div>`);
+    const d = dialog(); let answer = false;
+    const click = (e) => { const b = e.target.closest("button[value]"); if (b) { answer = b.value === "yes"; d.close(); } };
+    d.addEventListener("click", click);
+    d.addEventListener("close", () => { d.removeEventListener("click", click); resolve(answer); }, { once: true });
+  });
+}
+
+/** Liniendiagramm einer Reihe. points: [{ date, value }], älteste zuerst. */
+export function lineChart(el, points, format) {
+  const W = el.clientWidth, H = 210, L = 4, R = 46, T = 30, B = 26;
+  if (!W || !points.length) return;
+  const values = points.map((p) => p.value), lo = Math.min(...values), hi = Math.max(...values);
+  const raw = (hi - lo || hi || 1) / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((f) => f * mag).find((s) => s >= raw);
+  const y0 = Math.max(0, Math.floor(lo / step - 0.2) * step), y1 = Math.max(y0 + step, Math.ceil(hi / step + 0.1) * step);
+  const t0 = Date.parse(points[0].date), t1 = Date.parse(points.at(-1).date);
+  const x = (p) => (t1 === t0 ? (L + W - R) / 2 : L + 6 + ((Date.parse(p.date) - t0) / (t1 - t0)) * (W - R - L - 12));
+  const y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const ticks = []; for (let v = y0; v <= y1 + step / 1e6; v += step) ticks.push(v);
+  const short = { day: "numeric", month: "short" };
+  el.innerHTML = html`<svg width="${W}" height="${H}" role="img" aria-label="Verlauf von ${format(values[0])} bis ${format(values.at(-1))}">
+    ${ticks.map((v) => html`<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${W - R + 8}" y="${y(v) + 4}">${fmt(v, 1)}</text>`)}
+    <path class="line" d="${points.map((p, i) => `${i ? "L" : "M"}${x(p).toFixed(1)} ${y(p.value).toFixed(1)}`).join("")}"/>
+    <line class="cross" y1="${T}" y2="${H - B}"/><circle class="dot" r="5"/>
+    <text class="tip" y="16"></text>
+    <text x="${L}" y="${H - 4}">${dateText(points[0].date, short)}</text>
+    ${t1 !== t0 && html`<text x="${W - R}" y="${H - 4}" text-anchor="end">${dateText(points.at(-1).date, short)}</text>`}</svg>`;
+  const svg = el.firstElementChild, cross = svg.querySelector(".cross"), dot = svg.querySelector(".dot"), tip = svg.querySelector(".tip");
+  const show = (p) => {
+    const px = x(p); cross.setAttribute("x1", px); cross.setAttribute("x2", px); dot.setAttribute("cx", px); dot.setAttribute("cy", y(p.value));
+    tip.textContent = `${format(p.value)}, ${dateText(p.date, short)}`;
+    const half = tip.getComputedTextLength() / 2;
+    tip.setAttribute("x", Math.max(L, Math.min(W - 2 * half - L, px - half)));
+  };
+  const move = (e) => { const mx = e.clientX - svg.getBoundingClientRect().left; show(points.reduce((a, b) => (Math.abs(x(b) - mx) < Math.abs(x(a) - mx) ? b : a))); };
+  svg.addEventListener("pointermove", move); svg.addEventListener("pointerdown", move);
+  show(points.at(-1));
+}
