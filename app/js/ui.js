@@ -10,7 +10,7 @@ export const html = (strings, ...values) => new Raw(strings.reduce((out, s, i) =
 const ICONS = {
   bar: "M2 12h20M6 7v10M9 5v14M15 5v14M18 7v10", list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   chart: "M4 20V11M10 20V4M16 20v-6M21 20H3", gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
-  check: "M5 12.5l4.5 4.5L19 7.5", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", more: "M5 12h.01M12 12h.01M19 12h.01",
+  check: "M5 12.5l4.5 4.5L19 7.5", plus: "M12 5v14M5 12h14", star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", more: "M5 12h.01M12 12h.01M19 12h.01",
   timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16M12 9v4l2.5 1.5M9.5 2h5",
   grip: "M4 8h16M4 12h16M4 16h16", trash: "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13", close: "M6 6l12 12M18 6L6 18",
   play: "M8 5.5v13l11-6.5z", calendar: "M4 9h16M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M8 3v3M16 3v3M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01",
@@ -40,13 +40,21 @@ export function ago(date) {
   return n <= 0 ? "Today" : n === 1 ? "Yesterday" : n < 14 ? `${n} days ago` : `${Math.floor(n / 7)} weeks ago`;
 }
 
-export const hideToast = () => document.getElementById("toast").classList.remove("show");
+let toastEl = null;
+const toastBox = () => (toastEl ??= document.getElementById("toast"));
+export const hideToast = () => toastBox().classList.remove("show");
 
-export function toast(message) {
-  const el = document.getElementById("toast");
-  el.textContent = message; el.classList.add("show");
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3200);
+/** action: { label, run } für einen Knopf wie "Undo". Bei offenem Blatt steht die Meldung darin, denn alles dahinter ist gesperrt. */
+export function toast(message, action) {
+  const el = toastBox();
+  el.innerHTML = html`<span>${message}</span>${action && html`<button>${action.label}</button>`}`;
+  if (action) el.querySelector("button").onclick = () => { hideToast(); action.run(); };
+  (dialog().open ? dialog() : document.body).append(el);
+  el.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(hideToast, action ? 6000 : 3200);
 }
+/** Holt die Meldung aus einem geschlossenen Blatt zurück auf die Seite. */
+export const freeToast = () => document.body.append(toastBox());
 
 const dialog = () => document.getElementById("sheet");
 export function openSheet(content, className = "") {

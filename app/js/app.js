@@ -4,8 +4,9 @@ import * as model from "./model.js";
 import { exerciseHistory } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
+import { initSwipe } from "./swipe.js";
 import { TEMPLATES, templateItems } from "./templates.js";
-import { ask, clock, closeSheet, hideToast, html, icon, lineChart, openSheet, parseNum, toast } from "./ui.js";
+import { ask, clock, closeSheet, freeToast, hideToast, html, icon, lineChart, openSheet, parseNum, toast } from "./ui.js";
 import * as views from "./views.js";
 import { initWheel, placeWheels } from "./wheel.js";
 
@@ -258,13 +259,13 @@ document.addEventListener("submit", (e) => {
 
 /* ---------- Menüs im Training und im Plan ---------- */
 
-// { where: "workout" } ist das Menü des Trainings, { where: "entry" | "plan", item, wheel } das einer Übung.
+// { where: "workout" } ist das Menü des Trainings, { where: "rest" } das Drehrad hinter der Pausenzeit, { where: "entry" | "plan", item, wheel } das einer Übung.
 let menu = null;
 const menuList = () => (route.page === "plan" ? planById(route.id).items : current().entries);
 function openMenu(next) { menu = next; $("sheet").scrollTop = 0; drawMenu(); }
 function drawMenu() {
-  const sheet = $("sheet"), y = sheet.scrollTop, content = menu.where === "workout" ? views.workoutMenu(store.data, current(), route.page === "training") : itemMenu();
-  if (sheet.open) { sheet.innerHTML = content; sheet.scrollTop = y; } else { const kept = menu; openSheet(content); menu = kept; }
+  const sheet = $("sheet"), y = sheet.scrollTop, content = menu.where === "workout" ? views.workoutMenu(store.data, current(), route.page === "training") : menu.where === "rest" ? views.restSheet(store.data, current()) : itemMenu();
+  if (sheet.open) { sheet.className = ""; sheet.innerHTML = content; sheet.scrollTop = y; } else { const kept = menu; openSheet(content); menu = kept; }
   placeWheels(sheet);
 }
 function itemMenu() {
@@ -278,6 +279,19 @@ function itemMenu() {
   const list = menuList(), i = list.indexOf(item), next = list[i + 1];
   return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" ? null : item.restSec, wheel: menu.wheel, goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
     link: next ? { name: name(next), on: model.isLinked(list, i) } : null });
+}
+/** Nimmt eine Übung aus dem Training oder Plan. "Undo" setzt sie samt Sätzen und Supersatz zurück. */
+function removeItem(i) {
+  const list = menuList(), w = route.page === "plan" ? null : current(), [item] = list.splice(i, 1), { group } = item;
+  const mates = group ? list.filter((x) => x.group === group) : [];
+  const redraw = () => { if (w) delete w.work; keepScroll(commit); if ($("sheet").open && menu?.where === "workout") drawMenu(); };
+  model.tidyGroups(list);
+  if (w && $("sheet").open) menu = { where: "workout" }; else closeSheet();
+  redraw();
+  toast(`${exerciseName(item)} removed`, { label: "Undo", run: () => {
+    for (const x of mates) x.group = group;
+    list.splice(i, 0, item); model.tidyGroups(list); redraw();
+  } });
 }
 function stepMenu(key, d) {
   const { where, item } = menu, step = views.stepOf(key, model.exerciseMap(store.data).get(item.exerciseId));
@@ -297,7 +311,7 @@ function stepMenu(key, d) {
 }
 
 /**
- * Drehrad. "now" oben im Trainingsmenü gilt nur für dieses Training, "item" im Menü einer Übung ist ihre
+ * Drehrad. "now" hinter der Pausenzeit gilt nur für dieses Training, "item" im Menü einer Übung ist ihre
  * Voreinstellung und gilt auch beim nächsten Mal.
  */
 function turnRest(id, sec) {
@@ -372,6 +386,8 @@ const actions = {
     closeSheet(); commit(); scrollTo(0, 0); toast("Added");
   },
   newPlan: () => { const p = model.newPlan(NEW_NAME); store.data.plans.push(p); store.flush(); go(`plan-${p.id}`); },
+  // Neue Trainings stehen auf der Startseite, bis der Stern aus ist.
+  star: ({ id }) => { const p = planById(id); if (p.offHome) delete p.offHome; else p.offHome = true; keepScroll(commit); },
   deletePlan: async ({ id }) => {
     if (!(await ask("Delete workout?", "Your past workouts are kept.", "Delete", true))) return;
     store.data.plans = store.data.plans.filter((p) => p.id !== id); store.flush(); go("trainings");
@@ -384,7 +400,12 @@ const actions = {
   }),
   pick: ({ id }) => { const c = picker.chosen; c.includes(id) ? c.splice(c.indexOf(id), 1) : c.push(id); pickResults(); pickLabel(); },
   pickFilter: ({ m }) => { picker.muscle = m; for (const b of $("sheet").querySelectorAll(".chips button")) b.setAttribute("aria-pressed", b.dataset.m === m); pickResults(); },
-  pickDone: () => { const p = picker; closeSheet(); p.done(p.chosen); commit(); },
+  pickDone: () => {
+    const p = picker;
+    if (!menu) { closeSheet(); p.done(p.chosen); commit(); return; }
+    // Aus dem Menü des Trainings geht es dorthin zurück, mit Blick auf die neue Übung.
+    picker = null; p.done(p.chosen); keepScroll(commit); drawMenu(); $("sheet").scrollTop = $("sheet").scrollHeight;
+  },
   newExercise: () => exerciseForm(null),
   editExercise: ({ id }) => exerciseForm(store.data.customExercises.find((x) => x.id === id)),
   deleteExercise: ({ id }) => {
@@ -432,7 +453,10 @@ const actions = {
   menuStep: ({ key, d }) => { stepMenu(key, +d); keepScroll(commit); drawMenu(); },
   workoutMenu: () => openMenu({ where: "workout" }),
   menuRest: () => { menu.wheel = !menu.wheel; drawMenu(); },
-  menuRemove: () => { const list = menuList(); list.splice(list.indexOf(menu.item), 1); model.tidyGroups(list); if (menu.where === "entry") delete current().work; keepScroll(commit); if (menu.where === "entry" && list.length) openMenu({ where: "workout" }); else closeSheet(); },
+  menuRemove: () => removeItem(menuList().indexOf(menu.item)),
+  timer: () => openMenu({ where: "rest" }),
+  // Die laufende Pause unten: im Training öffnet sie das Drehrad, sonst führt der Link dorthin.
+  restBar: () => { if (route.page === "training" && !store.data.active.work && store.data.active.entries.length) actions.timer(); },
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total + +d, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
   restSkip: () => { delete store.data.active.rest; store.flush(); tick(); },
 
@@ -473,7 +497,7 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");
   if (el && !el.disabled) actions[el.dataset.act](el.dataset);
 });
-$("sheet").addEventListener("close", () => { picker = null; menu = null; });
+$("sheet").addEventListener("close", () => { picker = null; menu = null; freeToast(); });
 
 /* ---------- Reihenfolge ---------- */
 
@@ -484,6 +508,8 @@ initSort((order) => {
   keepScroll(commit);
   if ($("sheet").open) drawMenu();
 });
+
+initSwipe(removeItem);
 
 /* ---------- Eingaben (data-in) ---------- */
 
