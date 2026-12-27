@@ -20,21 +20,24 @@ const ICONS = {
 };
 export const icon = (name) => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 
-export const fmt = (n, digits = 2) => Number(n).toLocaleString("de-DE", { maximumFractionDigits: digits });
+const LOCALE = "en-GB";
+export const fmt = (n, digits = 2) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: digits });
+/** Für Eingabefelder: ohne Tausenderkomma, das beim Lesen als Dezimalkomma gälte. */
+export const inputText = (n) => String(Math.round(n * 100) / 100);
 export const parseNum = (s) => { const n = parseFloat(String(s).replace(",", ".")); return Number.isFinite(n) && n >= 0 ? Math.min(n, 9999) : 0; };
 export const clock = (sec) => {
   const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = (x) => String(x).padStart(2, "0");
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 };
-/** Zeitangabe zum Lesen: "45 s", ab zwei Minuten "20:00 Min.". */
-export const timeText = (sec) => (sec < 120 ? `${fmt(sec, 0)} s` : `${clock(sec)} Min.`);
-export const dateText = (d, options = { weekday: "short", day: "numeric", month: "short" }) => new Date(d).toLocaleDateString("de-DE", options);
+/** Zeitangabe zum Lesen: "45 s", ab zwei Minuten "20:00 min". */
+export const timeText = (sec) => (sec < 120 ? `${fmt(sec, 0)} s` : `${clock(sec)} min`);
+export const dateText = (d, options = { weekday: "short", day: "numeric", month: "short" }) => new Date(d).toLocaleDateString(LOCALE, options);
 export const minutes = (w) => Math.max(1, Math.round((Date.parse(w.endedAt) - Date.parse(w.startedAt)) / 60000));
 export const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 export function ago(date) {
   const day = (d) => { const x = new Date(d); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()); };
   const n = Math.round((day(Date.now()) - day(date)) / 864e5);
-  return n <= 0 ? "heute" : n === 1 ? "gestern" : n < 14 ? `vor ${n} Tagen` : `vor ${Math.floor(n / 7)} Wochen`;
+  return n <= 0 ? "Today" : n === 1 ? "Yesterday" : n < 14 ? `${n} days ago` : `${Math.floor(n / 7)} weeks ago`;
 }
 
 export const hideToast = () => document.getElementById("toast").classList.remove("show");
@@ -59,7 +62,7 @@ export const closeSheet = () => dialog().open && dialog().close();
 export function ask(title, text, yes, danger = false) {
   return new Promise((resolve) => {
     openSheet(html`<h2>${title}</h2><p>${text}</p>
-      <div class="stack"><button class="btn ${danger ? "danger" : "primary"}" value="yes">${yes}</button><button class="btn" value="no">Abbrechen</button></div>`);
+      <div class="stack"><button class="btn ${danger ? "danger" : "primary"}" value="yes">${yes}</button><button class="btn" value="no">Cancel</button></div>`);
     const d = dialog(); let answer = false;
     const click = (e) => { const b = e.target.closest("button[value]"); if (b) { answer = b.value === "yes"; d.close(); } };
     d.addEventListener("click", click);
@@ -86,7 +89,7 @@ export function lineChart(el, points, format) {
   const y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
   const ticks = []; for (let v = y0; v <= y1 + step / 1e6; v += step) ticks.push(v);
   const short = { day: "numeric", month: "short" };
-  el.innerHTML = html`<svg width="${W}" height="${H}" role="img" aria-label="Verlauf von ${format(values[0])} bis ${format(values.at(-1))}">
+  el.innerHTML = html`<svg width="${W}" height="${H}" role="img" aria-label="History from ${format(values[0])} to ${format(values.at(-1))}">
     ${ticks.map((v) => html`<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${W - R + 8}" y="${y(v) + 4}">${fmt(v, 1)}</text>`)}
     <path class="line" d="${points.map((p, i) => `${i ? "L" : "M"}${x(p).toFixed(1)} ${y(p.value).toFixed(1)}`).join("")}"/>
     <line class="cross" y1="${T}" y2="${H - B}"/><circle class="dot" r="5"/>

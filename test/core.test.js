@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TEMPLATES } from "../app/js/templates.js";
 import { stamped } from "../tools/release.js";
-import { EXERCISES, MUSCLES } from "../app/js/exercises.js";
+import { EQUIPMENT, EXERCISES, MUSCLES } from "../app/js/exercises.js";
 import * as m from "../app/js/model.js";
 import * as s from "../app/js/stats.js";
 
@@ -28,6 +28,7 @@ test("Übungsliste ist gültig", () => {
     assert.ok(["weight", "bodyweight", "time"].includes(e.type));
     assert.ok(!e.secondary.includes(e.muscle));
   }
+  for (const e of EXERCISES) assert.ok(EQUIPMENT.includes(e.equipment) && !/[äöüß]/i.test(e.name), e.id);
   for (const k of Object.keys(MUSCLES)) assert.ok(EXERCISES.some((e) => e.muscle === k), k);
 });
 
@@ -150,6 +151,15 @@ test("Daten der ersten Version laden ohne Verlust", () => {
   const old = m.normalize({ version: 1, plans: [{ id: "p", name: "Alt", items: [{ exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180 }] }], workouts: [data().workouts[0]], settings: { weekGoal: 4 } });
   assert.deepEqual(old.plans[0].items[0], { exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180, warmup: 0 });
   assert.deepEqual([old.workouts.length, old.settings.weekGoal, old.settings.autoRest], [1, 4, true]);
+});
+
+test("Deutsche Daten der ersten Version laufen im englischen Stand weiter", () => {
+  const old = m.normalize({ version: 1, plans: [], workouts: [{ ...workout("Freies Training", "2026-12-20T18:00", { [B]: [set(80, 5)], eigen: [set(20, 10)] }) }],
+    customExercises: [{ id: "eigen", name: "Meine Übung", muscle: "brust", equipment: "Kurzhantel", secondary: [], type: "weight" }] });
+  assert.equal(old.workouts[0].name, "Workout");
+  assert.equal(old.workouts[0].entries.length, 2);
+  assert.deepEqual([old.customExercises[0].name, old.customExercises[0].equipment], ["Meine Übung", "Dumbbell"]);
+  assert.equal(m.exerciseMap(old).get(B).name, "Bench Press (Barbell)");
 });
 
 test("Backup: hin und zurück gleich, fremde Dateien abgelehnt, Kaputtes bereinigt", () => {
