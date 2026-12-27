@@ -556,4 +556,10 @@ let width = innerWidth;
 addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; if ($("chart")) drawChart(); } });
 setInterval(tick, 250);
 navigate();
-if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && !DEMO) {
+  // Kommt direkt nach dem Öffnen eine neue Version an, zeigt die App sie sofort. Später erst beim nächsten Öffnen, um nicht zu stören.
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (performance.now() < 15000 && !$("sheet").open && !document.activeElement?.matches("input, select")) { store.flush(); location.reload(); }
+  });
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
