@@ -13,13 +13,29 @@ export const setText = (type, s) =>
 /** Cardio wird in Minuten eingegeben, andere Zeitübungen in Sekunden. Gespeichert werden immer Sekunden. */
 export const timeUnit = (ex) => (ex?.muscle === "cardio" ? 60 : 1);
 const range = (from, to) => (to > from ? `${fmt(from)} bis ${fmt(to)}` : fmt(from));
+const goal = (item, ex) => `${range(item.repsMin / timeUnit(ex), item.repsMax / timeUnit(ex))} ${ex?.type !== "time" ? "Wdh." : timeUnit(ex) === 60 ? "Min." : "Sek."}`;
+const targetText = (item, ex) => [`${item.sets} × ${goal(item, ex)}`, item.restSec && `Pause ${clock(item.restSec)}`].filter(Boolean).join(", ");
 
-/** Eingabefelder für Sätze, Ziel, Pause und Timer. `where`: "plan" oder "defaults". */
-export function targetFields(where, i, item, ex) {
-  const isTime = ex?.type === "time", unit = timeUnit(ex), short = unit === 60 ? "Min." : "Sek.";
-  const field = (key, label, per = 1) => html`<label>${label}<input id="t-${i}-${key}" data-in="target" data-where="${where}" data-i="${i}" data-key="${key}" data-per="${per}" inputmode="${per === 60 ? "decimal" : "numeric"}" autocomplete="off" placeholder="aus" value="${item[key] ? fmt(item[key] / per) : ""}"></label>`;
-  return html`<div class="quad ${isTime ? "" : "five"}">${field("sets", "Sätze")}${field("repsMin", isTime ? short : "Wdh.", unit)}${field("repsMax", "bis", unit)}${field("restSec", "Pause s")}${!isTime && field("warmup", "Aufw.")}</div>`;
+/**
+ * Das eine Menü für Übungen im Training, im Plan und für die eigenen Vorgaben.
+ * m: { title, steps: [[key, Name, Text, darf runter, darf rauf]], link: { name, on } | null, move: { up, down } | null, remove }
+ */
+export const itemMenu = (m) => html`<div class="head"><h2>${m.title}</h2><button class="round" data-act="closeSheet" aria-label="Schließen">${icon("close")}</button></div>
+  <div class="lines">${m.steps.map(([key, name, text, less, more]) => html`<div class="row"><span><b>${name}</b></span><div class="stepper"><button class="round" data-act="menuStep" data-key="${key}" data-d="-1" aria-label="${name} verringern" ${less ? "" : "disabled"}>−</button><output id="m-${key}">${text}</output><button class="round" data-act="menuStep" data-key="${key}" data-d="1" aria-label="${name} erhöhen" ${more ? "" : "disabled"}>+</button></div></div>`)}
+    ${m.link && html`<label class="row"><span><b>Supersatz</b><small>mit ${m.link.name}</small></span><input type="checkbox" class="switch" data-in="menuLink" ${m.link.on ? "checked" : ""}></label>`}
+    ${m.move && html`<div class="row"><span><b>Reihenfolge</b></span><div class="tools"><button class="round" data-act="menuMove" data-d="-1" aria-label="Nach oben" ${m.move.up ? "" : "disabled"}>${icon("up")}</button><button class="round" data-act="menuMove" data-d="1" aria-label="Nach unten" ${m.move.down ? "" : "disabled"}>${icon("down")}</button></div></div>`}
+    ${m.remove && html`<button class="row danger" data-act="menuRemove"><span><b>Entfernen</b></span>${icon("trash")}</button>`}</div>`;
+
+/** Zeilen für Sätze, Ziel, Pause und Aufwärmen eines Planeintrags oder einer Vorgabe. */
+export function targetSteps(item, ex) {
+  const isTime = ex?.type === "time", unit = timeUnit(ex), show = (n) => (isTime ? `${fmt(n / unit)} ${unit === 60 ? "Min." : "s"}` : fmt(n)), name = isTime ? "Zeit" : "Wiederholungen";
+  return [["sets", "Sätze", item.sets, item.sets > 1, item.sets < 20],
+    ["repsMin", `${name} von`, show(item.repsMin), item.repsMin > stepOf("repsMin", ex), true], ["repsMax", `${name} bis`, show(item.repsMax), item.repsMax > stepOf("repsMax", ex), true],
+    ["restSec", "Pause", item.restSec ? clock(item.restSec) : "aus", item.restSec > 0, item.restSec < 900],
+    !isTime && ["warmup", "Aufwärmsätze", item.warmup, item.warmup > 0, item.warmup < 5]].filter(Boolean);
 }
+/** Schrittweite: Pause 15 Sekunden, Zeitübungen 5 Sekunden, Cardio 1 Minute, sonst 1. */
+export const stepOf = (key, ex) => (key === "restSec" ? 15 : key.startsWith("reps") && ex?.type === "time" ? (timeUnit(ex) === 60 ? 60 : 5) : 1);
 
 const top = (title, back, action = "") => html`<header class="top">
   <button class="round" data-act="go" data-to="${back}" aria-label="Zurück">${icon("back")}</button><h1>${title}</h1>${action || html`<span class="round"></span>`}</header>`;
@@ -107,7 +123,7 @@ function entryCard(data, known, workout, entry, e, editing) {
   const linkedUp = isLinked(workout.entries, e - 1), linked = linkedUp || isLinked(workout.entries, e);
   const field = (s, i, key, label, mode) => html`<input id="f-${e}-${i}-${key}" data-in="set" data-e="${e}" data-s="${i}" data-key="${key}" inputmode="${mode}" autocomplete="off" value="${s[key] || key !== "weight" ? (s[key] || !s.warmup) && fmt(key === "seconds" ? s[key] / unit : s[key]) : ""}" placeholder="${s.warmup ? "frei" : "0"}" aria-label="${label}, Satz ${i + 1}">`;
   const note = data.exerciseNotes[entry.exerciseId];
-  const target = entry.repsMin ? `Ziel ${range(entry.repsMin / unit, entry.repsMax / unit)} ${unit === 60 ? "Minuten" : isTime ? "Sekunden" : "Wdh."}` : "";
+  const target = entry.repsMin ? `Ziel ${goal(entry, ex)}` : "";
   return html`<article id="e-${e}" class="entry ${linked ? "linked" : ""} ${linkedUp ? "joined" : ""}">${linked && !linkedUp && html`<p class="super">${icon("link")}Supersatz</p>`}
     <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Gelöschte Übung"}</h2></button>
       <button class="round" data-act="go" data-to="uebung-${entry.exerciseId}" aria-label="Verlauf von ${ex?.name ?? "Übung"}">${icon("trend")}</button><button class="round" data-act="entryMenu" data-e="${e}" aria-label="Optionen für ${ex?.name ?? "Übung"}">${icon("more")}</button></div>
@@ -118,7 +134,7 @@ function entryCard(data, known, workout, entry, e, editing) {
         ${isTime ? field(s, i, "seconds", unit === 60 ? "Minuten" : "Sekunden", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Gewicht", "decimal"), field(s, i, "reps", "Wiederholungen", "numeric")]}
         <button class="tick" data-act="tick" data-e="${e}" data-s="${i}" aria-pressed="${s.done}" aria-label="Satz ${i + 1} erledigt">${icon("check")}</button></div>`)}</div>
     ${!editing && isTime && entry.sets.some((s) => !s.done) && html`<button class="btn work" data-act="workStart" data-e="${e}">${icon("timer")}<span>Zeit starten</span></button>`}
-    <div class="pair"><button class="link" data-act="addSet" data-e="${e}">Satz hinzufügen</button><button class="link quiet" data-act="addWarmup" data-e="${e}">Aufwärmsatz</button>${entry.sets.length > 1 && html`<button class="link quiet" data-act="dropSet" data-e="${e}">Löschen</button>`}</div></article>`;
+    <button class="link" data-act="addSet" data-e="${e}">Satz hinzufügen</button></article>`;
 }
 
 export function workout(data, w, editing) {
@@ -155,12 +171,8 @@ export function plan(data, p) {
   const known = exerciseMap(data);
   return html`${top("Plan", "start")}
     <section class="body"><label class="field">Name<input id="plan-name" data-in="planName" value="${p.name}" maxlength="40" autocomplete="off"></label>
-      ${p.items.map((item, i) => html`<article class="entry ${isLinked(p.items, i) || isLinked(p.items, i - 1) ? "linked" : ""} ${isLinked(p.items, i - 1) ? "joined" : ""}">
-        <div class="head"><h2>${exerciseName(known, item.exerciseId)}</h2><div class="tools">
-          <button class="round" data-act="planMove" data-i="${i}" data-d="-1" aria-label="Nach oben" ${i === 0 ? "disabled" : ""}>${icon("up")}</button>
-          <button class="round" data-act="planMove" data-i="${i}" data-d="1" aria-label="Nach unten" ${i === p.items.length - 1 ? "disabled" : ""}>${icon("down")}</button>
-          <button class="round" data-act="planRemove" data-i="${i}" aria-label="Entfernen">${icon("close")}</button></div></div>
-        ${targetFields("plan", i, item, known.get(item.exerciseId))}</article>${i < p.items.length - 1 && html`<button class="link join ${isLinked(p.items, i) ? "on" : "quiet"}" data-act="planLink" data-i="${i}">${icon("link")}${isLinked(p.items, i) ? "Supersatz trennen" : "Als Supersatz verbinden"}</button>`}`)}
+      ${p.items.length > 0 && html`<div class="items">${p.items.map((item, i) => { const linked = isLinked(p.items, i), linkedUp = isLinked(p.items, i - 1); return html`<button class="row ${linked || linkedUp ? "linked" : ""} ${linkedUp ? "joined" : ""}" data-act="planMenu" data-i="${i}">
+        <span>${linked && !linkedUp && html`<small class="super">${icon("link")}Supersatz</small>`}<b>${exerciseName(known, item.exerciseId)}</b><small>${targetText(item, known.get(item.exerciseId))}</small></span>${icon("more")}</button>`; })}</div>`}
       <button class="btn wide" data-act="pickForPlan">Übungen hinzufügen</button>
       ${p.items.length > 0 && html`<button class="btn primary wide" data-act="startPlan" data-id="${p.id}">Training starten</button>`}
       <button class="link quiet center" data-act="deletePlan" data-id="${p.id}">Plan löschen</button></section>`;
@@ -200,14 +212,14 @@ export const metricText = (metric, v) => (metric === "volume" ? `${fmt(v, 0)} kg
 
 export function exercise(data, ex, metric, back) {
   const past = stats.exerciseHistory(data, ex.id), records = stats.records(data, ex.id), options = chartMetrics(ex.type);
-  return html`${top(ex.name, back, ex.custom ? html`<button class="round" data-act="editExercise" data-id="${ex.id}" aria-label="Übung bearbeiten">${icon("more")}</button>` : "")}
+  return html`${top(ex.name, back, ex.custom ? html`<button class="round" data-act="editExercise" data-id="${ex.id}" aria-label="Übung bearbeiten">${icon("edit")}</button>` : "")}
     <section class="body"><p class="lead">${MUSCLES[ex.muscle]}${ex.secondary.length ? `, dazu ${ex.secondary.map((m) => MUSCLES[m]).join(" und ")}` : ""}</p>
       ${past.length ? html`<dl class="figures">${metricsFor(ex.type).filter((m) => records[m]).map((m) => html`<div><dt>${RECORD[m]}</dt><dd>${recordValue(m, records[m].value)}</dd><small>${dateText(records[m].date, { day: "numeric", month: "short", year: "numeric" })}</small></div>`)}</dl>
         <h2>${ex.type === "weight" ? "Gewichtsverlauf" : "Verlauf"}</h2>
         ${Object.keys(options).length > 1 && html`<div class="segments">${Object.entries(options).map(([k, name]) => html`<button data-act="metric" data-m="${k}" aria-pressed="${k === metric}">${name}</button>`)}</div>`}
         <div class="chart" id="chart"></div>`
       : html`<p class="empty">Noch nicht trainiert</p>`}
-      <h2>Meine Vorgaben</h2>${targetFields("defaults", 0, targets(data, ex.id), ex)}
+      <div class="lines"><button class="row" data-act="defaultsMenu"><span><b>Meine Vorgaben</b><small>${targetText(targets(data, ex.id), ex)}</small></span>${icon("more")}</button></div>
       <label class="field">Notiz<textarea id="note" data-in="note" data-id="${ex.id}" rows="2" >${data.exerciseNotes[ex.id] ?? ""}</textarea></label>
       ${past.length > 0 && html`<h2>Bisherige Trainings</h2><div class="lines">${past.toReversed().slice(0, 30).map((p) => html`<button class="row" data-act="go" data-to="verlauf-${p.workoutId}"><span><b>${dateText(p.date)}</b><small>${p.sets.map((s) => setText(ex.type, s)).join(", ")}</small></span>${icon("next")}</button>`)}</div>`}</section>`;
 }
@@ -230,6 +242,12 @@ const periodShort = (kind, [from]) => (kind === "year" ? from.getFullYear() : ki
 /** Blättern in Zeiträumen. from: Beginn des gezeigten, vor das erste Training geht es nicht zurück. */
 const pager = (act, label, atEnd, from, done) => html`<div class="pager"><button class="round" data-act="${act}" data-d="1" aria-label="Zurück" ${from <= Date.parse(done[0].startedAt) ? "disabled" : ""}>${icon("back")}</button><h2>${label}</h2><button class="round" data-act="${act}" data-d="-1" aria-label="Weiter" ${atEnd ? "disabled" : ""}>${icon("next")}</button></div>`;
 
+/** Zuwachs im Zeitraum gegenüber dem letzten Mal davor, zum Beispiel "+2,5 kg". */
+function gain(data, ex, range) {
+  const key = ex.type === "time" ? "topSeconds" : ex.type === "bodyweight" ? "topReps" : "topWeight", plus = stats.gain(data, ex.id, key, range);
+  return plus > 0 && `+${ex.type === "time" ? timeText(plus) : ex.type === "bodyweight" ? `${fmt(plus)} Wdh.` : `${fmt(plus)} kg`}`;
+}
+
 /** state: { kind, offset (gewählter Zeitraum), metric (was die Balken zeigen) } */
 export function statistics(data, { kind, offset, metric }) {
   const now = new Date(), known = exerciseMap(data), done = stats.finished(data), title = html`<div class="head big"><h1>Statistik</h1></div>`;
@@ -245,9 +263,9 @@ export function statistics(data, { kind, offset, metric }) {
     ${pager("statPage", periodName(kind, chosen.range), offset === 0, chosen.range[0], done)}
     <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b><small>zuvor ${show(before)}</small></button>`)}</div>
     <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] ? text(c.sum) : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
-    ${sum.count > 0 && html`<h2>Sätze pro Muskel</h2>
-    <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / top) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>
-    <h2>Häufigste Übungen</h2><div class="lines">${sum.exercises.slice(0, 5).filter(([id]) => known.has(id)).map(([id, n]) => exerciseRow(known.get(id), trends.get(id), `${n} Mal`))}</div>`}</section>`;
+    ${sum.count > 0 && html`<h2>Fortschritt</h2><div class="lines">${sum.exercises.slice(0, 5).filter(([id]) => known.has(id)).map(([id, n]) => exerciseRow(known.get(id), trends.get(id), [`${n} Mal`, gain(data, known.get(id), chosen.range)].filter(Boolean).join(", ")))}</div>
+    <h2>Sätze pro Muskel</h2>
+    <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / top) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>`}</section>`;
 }
 
 /* ---------- Einstellungen ---------- */
