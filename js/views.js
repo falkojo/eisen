@@ -119,8 +119,6 @@ export function templateInfo(data, t) {
   const known = exerciseMap(data);
   return html`<h2>${t.name}</h2><p>${t.hint}</p>
     ${t.plans.map(([name, items]) => html`<h3>${name}</h3><ul class="preview">${items.map(([id, sets, from, to]) => html`<li><span>${exerciseName(known, id)}</span><small>${sets} × ${from} to ${to}</small></li>`)}</ul>`)}
-    <details><summary class="month">Studies</summary><p>${t.why} The studies support the individual parts. No study has tested whether exactly this combination is the best.</p>
-    <ul class="sources">${t.sources.map(([label, url]) => html`<li><a href="${url}" target="_blank" rel="noopener">${label}</a></li>`)}</ul></details>
     <div class="stack stick"><button class="btn primary" data-act="template" data-id="${t.id}">Add</button></div>`;
 }
 
@@ -128,10 +126,10 @@ export function templateInfo(data, t) {
 
 function entryCard(data, known, workout, entry, e, editing) {
   const ex = known.get(entry.exerciseId), type = ex?.type ?? "weight", isTime = type === "time", unit = timeUnit(ex);
-  const before = Date.parse(workout.startedAt), last = lastSets(data, entry.exerciseId, before), lastWarm = lastSets(data, entry.exerciseId, before, true);
+  const before = Date.parse(workout.startedAt), last = lastSets(data, entry.exerciseId, before);
   const warmups = entry.sets.filter((s) => s.warmup).length;
   const linkedUp = isLinked(workout.entries, e - 1), linked = linkedUp || isLinked(workout.entries, e);
-  const field = (s, i, key, label, mode) => html`<input id="f-${e}-${i}-${key}" data-in="set" data-e="${e}" data-s="${i}" data-key="${key}" inputmode="${mode}" autocomplete="off" value="${s[key] || key !== "weight" ? (s[key] || !s.warmup) && inputText(key === "seconds" ? s[key] / unit : s[key]) : ""}" placeholder="${s.warmup ? "–" : "0"}" aria-label="${label}, set ${i + 1}">`;
+  const field = (s, i, key, label, mode) => html`<input id="f-${e}-${i}-${key}" data-in="set" data-e="${e}" data-s="${i}" data-key="${key}" inputmode="${mode}" autocomplete="off" value="${s[key] || key !== "weight" ? inputText(key === "seconds" ? s[key] / unit : s[key]) : ""}" placeholder="0" aria-label="${label}, set ${i + 1}">`;
   const target = entry.repsMin ? `Goal ${goal(entry, ex)}` : "";
   return html`<article id="e-${e}" class="entry ${linked ? "linked" : ""} ${linkedUp ? "joined" : ""}">${linked && !linkedUp && html`<p class="super">${icon("link")}Superset</p>`}
     <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Deleted exercise"}</h2></button>
@@ -139,7 +137,7 @@ function entryCard(data, known, workout, entry, e, editing) {
     <p class="aim"><span>${target}</span><button data-act="entryMenu" data-e="${e}">${icon("timer")}${entry.restSec ? `Rest ${clock(entry.restSec)}` : "No rest"}</button></p>
     <div class="sets ${isTime ? "time" : ""}"><div class="labels"><span>Set</span><span>Last</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>
       ${entry.sets.map((s, i) => html`<div class="set ${s.done ? "done" : ""} ${s.warmup ? "warm" : ""}"><b>${s.warmup ? "W" : i + 1 - warmups}</b><span class="muted">${s.warmup ? "Warm-up" : last[i - warmups] ? setText(type, last[i - warmups]) : "new"}</span>
-        ${isTime ? field(s, i, "seconds", unit === 60 ? "Minutes" : "Seconds", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Weight", "decimal"), field(s, i, "reps", "Reps", "numeric")]}
+        ${s.warmup ? "" : isTime ? field(s, i, "seconds", unit === 60 ? "Minutes" : "Seconds", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Weight", "decimal"), field(s, i, "reps", "Reps", "numeric")]}
         <button class="tick" data-act="tick" data-e="${e}" data-s="${i}" aria-pressed="${s.done}" aria-label="Set ${i + 1} done">${icon("check")}</button></div>`)}</div>
     ${!editing && isTime && entry.sets.some((s) => !s.done) && html`<button class="btn work" data-act="workStart" data-e="${e}">${icon("timer")}<span>Start timer</span></button>`}
     <button class="link" data-act="addSet" data-e="${e}">Add set</button></article>`;
