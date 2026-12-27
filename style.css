@@ -4,8 +4,9 @@
   --bg: #0a0c10; --card: #161a21; --field: #222831; --line: #20252e; --ink: #f1f5f9; --soft: #98a3b3;
   --danger: #ff8080;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
-  /* Der sichere Bereich unten (34 px) ist großzügig. So bleibt das Unterste knapp über dem Home-Balken, der bis 13 px reicht. */
-  --low: max(0px, calc(var(--safe-b) - 20px));
+  /* Der sichere Bereich unten ist beim iPhone großzügig (34 px). 14 px reichen, um knapp über dem Home-Balken zu bleiben, auch bei
+     den 24 px der Gestenleiste von Android. Größere Werte gehören zu einer Leiste mit Knöpfen (48 px) und gelten ganz. */
+  --low: max(min(14px, var(--safe-b)), min(var(--safe-b), calc(14px + (var(--safe-b) - 34px) * 3)));
   /* Icons von vor dem 27.12.2026 lassen die Seite unter der Uhr beginnen. iOS 26 zeichnet dort eine Unschärfe, die bis etwa 90 px
      reicht und sich nicht abschalten lässt. Schrift muss darunter beginnen, daher min(…, var(--safe-t)) in den
      Kopfzeilen, je nach Aufbau der kleinste Abstand dafür. Neue Icons haben oben keinen sicheren Bereich, dann fällt er weg. */
