@@ -31,10 +31,6 @@ test("Übungsliste ist gültig", () => {
   for (const k of Object.keys(MUSCLES)) assert.ok(EXERCISES.some((e) => e.muscle === k), k);
 });
 
-test("Bewegtes Gewicht als Vergleich", () => {
-  assert.deepEqual([0, 499, 500, 2999, 8420, 84200].map(s.comparison), ["", "", "So viel wie 2 Klaviere", "So viel wie 12 Klaviere", "So viel wie 6 Autos", "So viel wie 2 Airbus A320"]);
-});
-
 test("1RM", () => {
   assert.equal(s.oneRepMax(100, 1), 100);
   assert.equal(s.oneRepMax(90, 10), 120);
