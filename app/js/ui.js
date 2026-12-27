@@ -11,6 +11,7 @@ const ICONS = {
   bar: "M2 12h20M6 7v10M9 5v14M15 5v14M18 7v10", list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   chart: "M4 20V11M10 20V4M16 20v-6M21 20H3", gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
   check: "M5 12.5l4.5 4.5L19 7.5", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", more: "M5 12h.01M12 12h.01M19 12h.01",
+  timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16M12 9v4l2.5 1.5M9.5 2h5", trend: "M3 17l6-6 4 4 8-9M15 6h6v6",
   up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", trash: "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13", close: "M6 6l12 12M18 6L6 18",
   star: "M12 3.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 17l-5.4 3 1.2-6-4.5-4.2 6.1-.7z",
 };
@@ -22,6 +23,8 @@ export const clock = (sec) => {
   const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = (x) => String(x).padStart(2, "0");
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 };
+/** Zeitangabe zum Lesen: "45 s", ab zwei Minuten "20:00 Min.". */
+export const timeText = (sec) => (sec < 120 ? `${fmt(sec, 0)} s` : `${clock(sec)} Min.`);
 export const dateText = (d, options = { weekday: "short", day: "numeric", month: "short" }) => new Date(d).toLocaleDateString("de-DE", options);
 export const minutes = (w) => Math.max(1, Math.round((Date.parse(w.endedAt) - Date.parse(w.startedAt)) / 60000));
 export const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
@@ -59,6 +62,13 @@ export function ask(title, text, yes, danger = false) {
     d.addEventListener("click", click);
     d.addEventListener("close", () => { d.removeEventListener("click", click); resolve(answer); }, { once: true });
   });
+}
+
+/** Winziger Verlauf ohne Achsen für Listen. */
+export function sparkline(values) {
+  const last = values.slice(-12), lo = Math.min(...last), hi = Math.max(...last), y = (v) => (hi === lo ? 12 : 21 - ((v - lo) / (hi - lo)) * 18);
+  if (last.length < 2) return "";
+  return html`<svg class="spark" viewBox="0 0 64 24" aria-hidden="true"><path d="${last.map((v, i) => `${i ? "L" : "M"}${(2 + (i / (last.length - 1)) * 60).toFixed(1)} ${y(v).toFixed(1)}`).join("")}"/></svg>`;
 }
 
 /** Liniendiagramm einer Reihe. points: [{ date, value }], älteste zuerst. */

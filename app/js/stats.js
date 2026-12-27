@@ -95,17 +95,35 @@ export function calendar(data, year, month) {
 
 const addDays = (date, n) => { const d = new Date(date); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12); };
 
-/** Trainings und Volumen der letzten n Wochen, älteste zuerst: [{ week, count, volume }]. */
-export function weeklyTotals(data, n = 8, date = new Date()) {
-  const weeks = Array.from({ length: n }, (_, i) => ({ week: weekKey(addDays(date, (i - n + 1) * 7)), count: 0, volume: 0 }));
-  const byKey = new Map(weeks.map((w) => [w.week, w]));
-  for (const w of finished(data)) {
-    const bucket = byKey.get(weekKey(w.startedAt));
-    if (!bucket) continue;
-    bucket.count++;
-    bucket.volume += volume(w.entries.flatMap((e) => e.sets.filter((s) => s.done)));
+/** Trainings je Kalendermonat, neuester zuerst: [{ month: "2026-12", workouts[] neueste zuerst }]. */
+export function months(data) {
+  const result = new Map();
+  for (const w of finished(data).reverse()) {
+    const key = dayKey(w.startedAt).slice(0, 7);
+    result.set(key, [...(result.get(key) ?? []), w]);
   }
-  return weeks;
+  return [...result].map(([month, workouts]) => ({ month, workouts }));
+}
+
+/** Anzahl Trainings der letzten n Kalendermonate, ältester zuerst, auch leere: [{ month, count }]. */
+export function monthlyCounts(data, n = 6, date = new Date()) {
+  const counts = new Map(months(data).map((m) => [m.month, m.workouts.length])), d = new Date(date);
+  return Array.from({ length: n }, (_, i) => dayKey(new Date(d.getFullYear(), d.getMonth() - n + 1 + i, 1)).slice(0, 7))
+    .map((month) => ({ month, count: counts.get(month) ?? 0 }));
+}
+
+/** Bester Satz je Training für alle Übungen in einem Durchgang: Map Übung -> Werte, ältester zuerst. */
+export function trends(data) {
+  const exercises = exerciseMap(data), result = new Map();
+  for (const w of finished(data)) {
+    const best = new Map();
+    for (const e of w.entries) {
+      const type = exercises.get(e.exerciseId)?.type, key = type === "time" ? "seconds" : type === "bodyweight" ? "reps" : "weight";
+      for (const x of e.sets) if (x.done) best.set(e.exerciseId, Math.max(best.get(e.exerciseId) ?? 0, x[key]));
+    }
+    for (const [id, value] of best) { if (!result.has(id)) result.set(id, []); result.get(id).push(value); }
+  }
+  return result;
 }
 
 /** Wochen in Folge mit mindestens einem Training. Die laufende Woche darf noch leer sein. */

@@ -11,7 +11,7 @@ const set = (weight, reps, done = true) => ({ weight, reps, seconds: 0, done });
 const workout = (id, date, entries, ended = true) => ({
   id, planId: null, name: id, startedAt: new Date(date).toISOString(),
   endedAt: ended ? new Date(date).toISOString() : null,
-  entries: Object.entries(entries).map(([exerciseId, sets]) => ({ exerciseId, restSec: 90, note: "", sets })),
+  entries: Object.entries(entries).map(([exerciseId, sets]) => ({ exerciseId, restSec: 90, workSec: 0, note: "", sets })),
 });
 const B = "bankdruecken-lh";
 const data = () => ({ ...m.emptyData(), workouts: [
@@ -87,12 +87,36 @@ test("Kalender in Ortszeit, ohne offene Trainings", () => {
   assert.deepEqual(s.calendar(data(), 2026, 12), { "2026-12-20": ["sonntag"], "2026-12-21": ["a"], "2026-12-23": ["b"] });
 });
 
-test("Wochenverlauf und Serie", () => {
+test("Wochen in Folge", () => {
   const now = new Date("2026-12-27T12:00");
-  assert.deepEqual(s.weeklyTotals(data(), 3, now).map((w) => [w.week, w.count]), [["2026-12-07", 0], ["2026-12-14", 1], ["2026-12-21", 2]]);
   assert.equal(s.weekStreak(data(), now), 2);
   assert.equal(s.weekStreak(data(), new Date("2026-12-29T12:00")), 2);
   assert.equal(s.weekStreak(data(), new Date("2027-01-05T12:00")), 0);
+});
+
+test("Trainings nach Monat, neueste zuerst, leere Monate in der Übersicht", () => {
+  const d = data(); d.workouts.push(workout("okt", "2026-10-31T23:30", { [B]: [set(70, 5)] }));
+  assert.deepEqual(s.months(d).map((x) => [x.month, x.workouts.map((w) => w.id)]), [["2026-12", ["b", "a", "sonntag"]], ["2026-10", ["okt"]]]);
+  assert.deepEqual(s.monthlyCounts(d, 3, new Date("2026-12-31T12:00")), [{ month: "2026-10", count: 1 }, { month: "2026-11", count: 0 }, { month: "2026-12", count: 3 }]);
+  assert.deepEqual(s.trends(d).get(B), [70, 80, 82.5]);
+  assert.deepEqual(s.trends(d).get("plank"), [60]);
+});
+
+test("Vorgaben: Übung vor Einstellungen, Plan vor beidem", () => {
+  const d = m.emptyData(); Object.assign(d.settings, { sets: 4, repsMin: 5, repsMax: 7, restSec: 90 });
+  assert.deepEqual(m.targets(d, B), { sets: 4, repsMin: 5, repsMax: 7, restSec: 90, workSec: 0 });
+  assert.equal(m.targets(d, "laufband").sets, 1);
+  d.exerciseDefaults[B] = { sets: 2, repsMin: 10, repsMax: 10, restSec: 30, workSec: 40 };
+  const free = m.newEntry(d, { exerciseId: B });
+  assert.deepEqual([free.sets.length, free.sets[0].reps, free.restSec, free.workSec], [2, 10, 30, 40]);
+  assert.equal(m.newEntry(d, { exerciseId: B, restSec: 200 }).restSec, 200);
+  assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);
+});
+
+test("Daten der ersten Version laden ohne Verlust", () => {
+  const old = m.normalize({ version: 1, plans: [{ id: "p", name: "Alt", items: [{ exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180 }] }], workouts: [data().workouts[0]], settings: { weekGoal: 4 } });
+  assert.deepEqual(old.plans[0].items[0], { exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180, workSec: 0 });
+  assert.deepEqual([old.workouts.length, old.settings.weekGoal, old.settings.restSec], [1, 4, 120]);
 });
 
 test("Hantelscheiben pro Seite", () => {

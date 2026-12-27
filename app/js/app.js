@@ -4,11 +4,11 @@ import * as model from "./model.js";
 import { exerciseHistory } from "./stats.js";
 import * as store from "./store.js";
 import { TEMPLATES } from "./templates.js";
-import { ask, clock, closeSheet, hideToast, html, icon, lineChart, openSheet, parseNum, toast } from "./ui.js";
+import { ask, clock, closeSheet, fmt, hideToast, html, icon, lineChart, openSheet, parseNum, toast } from "./ui.js";
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const filter = { q: "", muscle: "" }, statState = { week: 0, month: 0, all: false };
+const filter = { q: "", muscle: "" }, statState = { week: 0, month: 0, open: {} };
 const DEMO = document.documentElement.dataset.demo !== undefined;
 let picker = null, metric = null, freshId = null, route = {}, trail = [];
 
@@ -41,7 +41,7 @@ function content() {
     }
   }
   route = { page: "start", id: null };
-  return views.start(data);
+  return views.start(data, DEMO);
 }
 
 const TAB = { start: "start", plan: "start", einstellungen: "start", uebungen: "uebungen", uebung: "uebungen", statistik: "statistik", verlauf: "statistik" };
@@ -58,8 +58,9 @@ function render() {
 }
 
 function drawChart() {
-  const points = exerciseHistory(store.data, route.id).filter((p) => p[metric] > 0).map((p) => ({ date: p.date, value: p[metric] }));
-  if (points.length) lineChart($("chart"), points, (v) => views.metricText(metric, v));
+  const per = metric === "topSeconds" ? views.timeUnit(model.exerciseMap(store.data).get(route.id)) : 1;
+  const points = exerciseHistory(store.data, route.id).filter((p) => p[metric] > 0).map((p) => ({ date: p.date, value: p[metric] / per }));
+  if (points.length) lineChart($("chart"), points, (v) => views.metricText(metric, v * per));
   else $("chart").innerHTML = html`<p class="empty">Für diesen Wert gibt es noch keine Daten.</p>`;
 }
 
@@ -77,7 +78,7 @@ function navigate() {
 
 const commit = () => { store.flush(); render(); };
 
-/* ---------- Pausentimer ---------- */
+/* ---------- Pause und Übungstimer ---------- */
 
 let audio = null, lock = null, lastSecond = null;
 function unlockAudio() {
@@ -109,11 +110,15 @@ function tick() {
     if ($("elapsed")) $("elapsed").textContent = elapsed;
     $("resume-time").textContent = elapsed;
   }
-  const rest = active?.rest, bar = $("rest");
-  bar.hidden = !rest || route.page === "bearbeiten";
+  if (active?.work && !active.entries[active.work.e]?.sets[active.work.s]) delete active.work;
+  const work = active?.work, rest = active?.rest, bar = $("rest");
+  bar.hidden = !(work || rest) || route.page === "bearbeiten";
+  bar.classList.toggle("work", !!work);
   document.body.classList.toggle("resting", !bar.hidden);
   $("resume").hidden = !active || !bar.hidden || route.page === "training" || route.page === "bearbeiten";
+  if (work) return tickWork(work, active, now);
   if (!rest) return;
+  $("rest-label").textContent = "Pause";
   const left = Math.ceil((rest.endsAt - now) / 1000);
   if (left <= 0 && lastSecond > 0) beep();
   lastSecond = left;
@@ -121,6 +126,34 @@ function tick() {
   $("rest-time").textContent = left > 0 ? clock(left) : "Weiter geht’s";
   $("rest-fill").style.transform = `scaleX(${Math.max(0, Math.min(1, (rest.endsAt - now) / (rest.total * 1000)))})`;
   if (left < -20) { delete active.rest; store.flush(); tick(); }
+}
+
+/** Läuft rückwärts, wenn eine Zeit vorgegeben ist, sonst als Stoppuhr. */
+function tickWork(work, active, now) {
+  const entry = active.entries[work.e], ex = model.exerciseMap(store.data).get(entry.exerciseId);
+  const elapsed = (now - work.startedAt) / 1000, left = Math.ceil(work.target - elapsed), over = work.target > 0 && left <= 0;
+  if (over && lastSecond > 0) beep();
+  lastSecond = left;
+  if (over && ex?.type === "time") return workDone(work.startedAt + work.target * 1000);
+  $("rest").classList.toggle("over", over);
+  $("rest-label").textContent = `Satz ${work.s + 1}`;
+  $("rest-time").textContent = over ? "Zeit um" : clock(work.target ? left : elapsed);
+  $("rest-fill").style.transform = `scaleX(${work.target ? Math.max(0, 1 - elapsed / work.target) : 0})`;
+}
+function workDone(at = Date.now()) {
+  const { active } = store.data, { e, s, startedAt } = active.work, entry = active.entries[e], set = entry.sets[s];
+  if (model.exerciseMap(store.data).get(entry.exerciseId)?.type === "time") set.seconds = Math.max(1, Math.round((at - startedAt) / 1000));
+  completeSet(active, entry, set, at);
+  commit();
+}
+/** Hakt einen Satz des laufenden Trainings ab und startet die Pause. */
+function completeSet(w, entry, set, at = Date.now()) {
+  set.done = true; set.doneAt = at;
+  delete w.work; delete w.rest;
+  if (entry.restSec && w.entries.some((x) => x.sets.some((y) => !y.done))) {
+    w.rest = { endsAt: at + entry.restSec * 1000, total: entry.restSec };
+    lastSecond = Math.ceil((w.rest.endsAt - Date.now()) / 1000);
+  }
 }
 
 /* ---------- Übungsauswahl und eigene Übungen ---------- */
@@ -149,7 +182,7 @@ function exerciseForm(ex) {
     <label class="field">Name<input id="x-name" name="name" required maxlength="60" autocomplete="off" value="${ex?.name ?? picker?.q ?? ""}"></label>
     <label class="field">Hauptmuskel<select id="x-muscle" name="muscle">${Object.entries(MUSCLES).map(([k, v]) => option(k, v, ex?.muscle))}</select></label>
     <fieldset><legend>Trainiert auch mit</legend><div class="wrap">${Object.entries(MUSCLES).map(([k, v]) => html`<label class="chip"><input type="checkbox" name="secondary" value="${k}" ${ex?.secondary.includes(k) ? "checked" : ""}>${v}</label>`)}</div></fieldset>
-    <label class="field">Gerät<select id="x-equipment" name="equipment">${["Langhantel", "Kurzhantel", "Kabel", "Maschine", "Körpergewicht", "Sonstiges"].map((v) => option(v, v, ex?.equipment))}</select></label>
+    <label class="field">Gerät<select id="x-equipment" name="equipment">${["Langhantel", "Kurzhantel", "Kabel", "Maschine", "Multipresse", "Körpergewicht", "Kettlebell", "Cardiogerät", "Sonstiges"].map((v) => option(v, v, ex?.equipment))}</select></label>
     <label class="field">Erfasst wird<select id="x-type" name="type">${option("weight", "Gewicht und Wiederholungen", ex?.type)}${option("bodyweight", "Wiederholungen, Zusatzgewicht möglich", ex?.type)}${option("time", "Zeit in Sekunden", ex?.type)}</select></label>
     <div class="stack"><button class="btn primary">Speichern</button>${ex && html`<button type="button" class="btn danger" data-act="deleteExercise" data-id="${ex.id}">Übung löschen</button>`}<button type="button" class="btn" data-act="closeSheet">Abbrechen</button></div></form>`);
 }
@@ -159,7 +192,7 @@ document.addEventListener("submit", (e) => {
   if (e.target.id !== "exercise-form") return;
   const f = new FormData(e.target), muscle = f.get("muscle"), name = f.get("name").trim();
   if (!name) return;
-  const values = { name, muscle, secondary: f.getAll("secondary").filter((m) => m !== muscle), equipment: f.get("equipment"), type: f.get("type") };
+  const values = { name, muscle, secondary: f.getAll("secondary").filter((m) => m !== muscle), equipment: f.get("equipment"), type: muscle === "cardio" ? "time" : f.get("type") };
   const old = store.data.customExercises.find((x) => x.id === e.target.dataset.id);
   if (old) Object.assign(old, values);
   else {
@@ -204,10 +237,13 @@ const actions = {
   closeSheet: () => { closeSheet(); },
   startPlan: ({ id }) => begin(planById(id)),
   startFree: () => begin(null),
+  begin: () => { if (store.data.plans.length) openSheet(views.chooser(store.data)); else begin(null); },
+  templates: () => openSheet(views.templateList()),
+  loadDemo: async () => { store.replaceAll((await import("./demo.js")).demoData()); render(); scrollTo(0, 0); toast("Beispieldaten geladen"); },
   template: ({ id }) => {
     for (const [name, items] of TEMPLATES.find((t) => t.id === id).plans)
       store.data.plans.push(model.newPlan(name, items.map(([exerciseId, sets, repsMin, repsMax, restSec]) => ({ exerciseId, sets, repsMin, repsMax, restSec }))));
-    commit(); toast("Pläne angelegt. Tippe einen an, um ihn anzupassen.");
+    closeSheet(); commit(); toast("Pläne angelegt. Tippe einen an, um ihn anzupassen.");
   },
   newPlan: () => { const p = model.newPlan("Neuer Plan"); store.data.plans.push(p); store.flush(); go(`plan-${p.id}`); },
   deletePlan: async ({ id }) => {
@@ -216,11 +252,7 @@ const actions = {
   },
   planMove: ({ i, d }) => { const { items } = planById(route.id), from = +i; items.splice(from + +d, 0, items.splice(from, 1)[0]); commit(); },
   planRemove: ({ i }) => { planById(route.id).items.splice(+i, 1); commit(); },
-  pickForPlan: () => openPicker((ids) => {
-    const known = model.exerciseMap(store.data);
-    planById(route.id).items.push(...ids.map((exerciseId) => known.get(exerciseId).type === "time"
-      ? { exerciseId, sets: 3, repsMin: 30, repsMax: 60, restSec: 60 } : { exerciseId, sets: 3, repsMin: 8, repsMax: 12, restSec: 120 }));
-  }),
+  pickForPlan: () => openPicker((ids) => { planById(route.id).items.push(...ids.map((exerciseId) => ({ exerciseId, ...model.targets(store.data, exerciseId) }))); }),
   pickForWorkout: () => openPicker((exerciseIds) => {
     const w = current(), at = new Date(w.startedAt);
     w.entries.push(...exerciseIds.map((exerciseId) => model.newEntry(store.data, { exerciseId }, at)));
@@ -238,31 +270,43 @@ const actions = {
   },
   filter: ({ m }) => { filter.muscle = m; for (const b of document.querySelectorAll("#view .chips button")) b.setAttribute("aria-pressed", b.dataset.m === m); searchResults(); },
   metric: ({ m }) => { metric = m; const y = scrollY; render(); scrollTo(0, y); },
-  page: ({ key, d }) => { statState[key] = Math.max(0, statState[key] + +d); render(); },
-  showAll: () => { statState.all = true; render(); },
+  page: ({ key, d }) => { statState[key] = Math.max(0, statState[key] + +d); const y = scrollY; render(); scrollTo(0, y); },
+  toggleMonth: ({ m }, el) => { statState.open[m] = el.getAttribute("aria-expanded") !== "true"; const y = scrollY; render(); scrollTo(0, y); },
 
   tick: ({ e, s }) => {
     const w = current(), entry = w.entries[+e], set = entry.sets[+s];
-    set.done = !set.done;
-    if (w === store.data.active) {
-      if (set.done) { set.doneAt = Date.now(); unlockAudio(); }
-      const open = w.entries.some((x) => x.sets.some((y) => !y.done));
-      if (set.done && open && entry.restSec) { w.rest = { endsAt: Date.now() + entry.restSec * 1000, total: entry.restSec }; lastSecond = entry.restSec; }
-      else delete w.rest;
-    }
+    if (w !== store.data.active) set.done = !set.done;
+    else if (set.done) { set.done = false; delete w.rest; }
+    else { unlockAudio(); completeSet(w, entry, set); }
     commit();
   },
-  addSet: ({ e }) => { const { sets } = current().entries[+e], last = sets.at(-1); sets.push({ weight: last?.weight ?? 0, reps: last?.reps ?? 10, seconds: last?.seconds ?? 0, done: false }); commit(); },
-  dropSet: ({ e }) => { current().entries[+e].sets.pop(); commit(); },
+  workStart: ({ e }) => {
+    const w = store.data.active, entry = w.entries[+e], s = entry.sets.findIndex((x) => !x.done);
+    if (s < 0) return;
+    const target = model.exerciseMap(store.data).get(entry.exerciseId)?.type === "time" ? entry.sets[s].seconds : entry.workSec || 0;
+    delete w.rest; w.work = { e: +e, s, startedAt: Date.now(), target }; lastSecond = target;
+    unlockAudio(); store.flush(); tick();
+  },
+  workDone: () => { const { work } = store.data.active; workDone(work.target ? Math.min(Date.now(), work.startedAt + work.target * 1000) : Date.now()); },
+  workCancel: () => { delete store.data.active.work; store.flush(); tick(); },
+  addSet: ({ e }) => { const { sets } = current().entries[+e], last = sets.at(-1); sets.push({ weight: last?.weight ?? 0, reps: last?.reps ?? 10, seconds: last?.seconds ?? 30, done: false }); commit(); },
+  dropSet: ({ e }) => { current().entries[+e].sets.pop(); delete current().work; commit(); },
   entryMenu: ({ e }) => {
     const w = current(), entry = w.entries[+e];
     openSheet(html`<h2>${model.exerciseMap(store.data).get(entry.exerciseId)?.name ?? "Übung"}</h2>
       <label class="field">Pause in Sekunden<input id="rest-sec" data-in="restSec" data-e="${e}" inputmode="numeric" value="${entry.restSec}"></label>
-      <div class="stack"><button class="btn" data-act="entryMove" data-e="${e}" data-d="-1" ${+e === 0 ? "disabled" : ""}>Nach oben</button><button class="btn" data-act="entryMove" data-e="${e}" data-d="1" ${+e === w.entries.length - 1 ? "disabled" : ""}>Nach unten</button>
-      <button class="btn danger" data-act="entryRemove" data-e="${e}">Aus dem Training entfernen</button><button class="btn" data-act="closeSheet">Fertig</button></div>`);
+      ${model.exerciseMap(store.data).get(entry.exerciseId)?.type !== "time" && html`<label class="field">Timer pro Satz in Sekunden, leer für Stoppuhr<input id="work-sec" data-in="workSec" data-e="${e}" inputmode="numeric" value="${entry.workSec || ""}"></label>`}
+      <div class="stack"><button class="btn primary" data-act="closeSheet">Fertig</button><button class="btn" data-act="entryKeep" data-e="${e}">Zeiten für nächstes Mal merken</button><button class="btn" data-act="entryMove" data-e="${e}" data-d="-1" ${+e === 0 ? "disabled" : ""}>Nach oben</button><button class="btn" data-act="entryMove" data-e="${e}" data-d="1" ${+e === w.entries.length - 1 ? "disabled" : ""}>Nach unten</button>
+      <button class="btn danger" data-act="entryRemove" data-e="${e}">Aus dem Training entfernen</button></div>`);
   },
-  entryMove: ({ e, d }) => { const { entries } = current(); entries.splice(+e + +d, 0, entries.splice(+e, 1)[0]); closeSheet(); commit(); },
-  entryRemove: ({ e }) => { current().entries.splice(+e, 1); closeSheet(); commit(); },
+  entryKeep: ({ e }) => {
+    const { data } = store, w = current(), { exerciseId, restSec, workSec = 0 } = w.entries[+e], item = planById(w.planId)?.items.find((i) => i.exerciseId === exerciseId);
+    if (item) Object.assign(item, { restSec, workSec });
+    data.exerciseDefaults[exerciseId] = { ...model.targets(data, exerciseId), restSec, workSec };
+    closeSheet(); commit(); toast("Gemerkt");
+  },
+  entryMove: ({ e, d }) => { const { entries } = current(); delete current().work; entries.splice(+e + +d, 0, entries.splice(+e, 1)[0]); closeSheet(); commit(); },
+  entryRemove: ({ e }) => { delete current().work; current().entries.splice(+e, 1); closeSheet(); commit(); },
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
   restSkip: () => { delete store.data.active.rest; store.flush(); tick(); },
 
@@ -272,7 +316,7 @@ const actions = {
     if (open && !(await ask("Training beenden?", open === 1 ? "Ein Satz ist noch offen und wird nicht gespeichert." : `${open} Sätze sind noch offen und werden nicht gespeichert.`, "Beenden"))) return;
     // Vergessen zu beenden: dann zählt der letzte Satz als Ende.
     const last = Math.max(...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? last : Date.now();
-    const { rest, ...finished } = model.finishWorkout(w, new Date(end));
+    const { rest, work, ...finished } = model.finishWorkout(w, new Date(end));
     store.data.workouts.push(finished); store.data.active = null; store.flush();
     navigator.storage?.persist?.().catch(() => {});
     freshId = finished.id; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
@@ -290,7 +334,7 @@ const actions = {
     if (!(await ask("Training löschen?", "Es verschwindet auch aus deinen Statistiken.", "Löschen", true))) return;
     store.data.workouts = store.data.workouts.filter((w) => w.id !== id); store.flush(); go("statistik");
   },
-  step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); commit(); },
+  step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); if (s.repsMax < s.repsMin) s[key === "repsMin" ? "repsMax" : "repsMin"] = s[key]; const y = scrollY; commit(); scrollTo(0, y); },
   backup,
   wipe: async () => {
     if (!(await ask("Alle Daten löschen?", "Pläne, Trainings und eigene Übungen werden von diesem Gerät entfernt. Ohne Backup sind sie weg.", "Alles löschen", true))) return;
@@ -301,25 +345,31 @@ const actions = {
 document.addEventListener("click", (e) => {
   if (e.target === $("sheet")) return closeSheet(); // Tippen neben das Blatt
   const el = e.target.closest("[data-act]");
-  if (el && !el.disabled) actions[el.dataset.act](el.dataset);
+  if (el && !el.disabled) actions[el.dataset.act](el.dataset, el);
 });
 $("sheet").addEventListener("close", () => { picker = null; });
 
 /* ---------- Eingaben (data-in) ---------- */
 
-const searchResults = () => { $("results").innerHTML = html`${views.exerciseRows(store.data, filter, views.exerciseRow)}`; };
+const searchResults = () => { $("results").innerHTML = html`${views.exerciseRows(store.data, filter, views.exerciseRow(store.data))}`; };
 
 const inputs = {
   set: (el) => {
     const { e, s, key } = el.dataset, entry = current().entries[+e], set = entry.sets[+s], old = set[key];
-    set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value));
+    const ex = model.exerciseMap(store.data).get(entry.exerciseId);
+    set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value) * (key === "seconds" ? views.timeUnit(ex) : 1));
     // Folgende offene Sätze mit demselben Wert ziehen mit.
     entry.sets.forEach((x, i) => { if (i > +s && !x.done && x[key] === old) { x[key] = set[key]; const other = $(`f-${e}-${i}-${key}`); if (other) other.value = el.value; } });
     const load = $(`load-${e}`);
-    load.innerHTML = views.entryPlates(store.data, entry, model.exerciseMap(store.data).get(entry.exerciseId));
+    load.innerHTML = views.entryPlates(store.data, entry, ex);
   },
   restSec: (el) => { current().entries[+el.dataset.e].restSec = Math.round(parseNum(el.value)); },
-  plan: (el) => { const n = Math.round(parseNum(el.value)); planById(route.id).items[+el.dataset.i][el.dataset.key] = el.dataset.key === "sets" ? Math.min(20, Math.max(1, n)) : n; },
+  workSec: (el) => { current().entries[+el.dataset.e].workSec = Math.round(parseNum(el.value)); },
+  target: (el) => {
+    const { where, i, key, per } = el.dataset, n = Math.round(parseNum(el.value) * per);
+    const item = where === "plan" ? planById(route.id).items[+i] : (store.data.exerciseDefaults[route.id] ??= model.targets(store.data, route.id));
+    item[key] = key === "sets" ? Math.min(20, Math.max(1, n)) : n;
+  },
   planName: (el) => { planById(route.id).name = el.value.trim() || "Plan"; },
   note: (el) => { const v = el.value.trim(); if (v) store.data.exerciseNotes[el.dataset.id] = v; else delete store.data.exerciseNotes[el.dataset.id]; },
   sound: (el) => { store.data.settings.sound = el.checked; },
@@ -335,12 +385,16 @@ const inputs = {
 };
 document.addEventListener("input", (e) => { const fn = inputs[e.target.dataset?.in]; if (fn) { fn(e.target); store.saveSoon(); } });
 document.addEventListener("focusin", (e) => { if (e.target.matches?.(".set input, .quad input")) setTimeout(() => e.target.select(), 0); });
-document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "plan") e.target.value = planById(route.id)?.items[+e.target.dataset.i]?.[e.target.dataset.key] ?? e.target.value; });
+// Zeigt nach der Eingabe, was gespeichert ist, zum Beispiel mindestens ein Satz.
+document.addEventListener("focusout", (e) => {
+  if (e.target.dataset?.in !== "target") return;
+  const { where, i, key, per } = e.target.dataset, item = where === "plan" ? planById(route.id)?.items[+i] : store.data.exerciseDefaults[route.id];
+  if (item) e.target.value = item[key] ? fmt(item[key] / per) : "";
+});
 
 /* ---------- Start ---------- */
 
-const loaded = store.load(toast);
-if (!loaded && DEMO) store.replaceAll((await import("./demo.js")).demoData());
+store.load(toast);
 addEventListener("hashchange", navigate);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); wakeLock(); } });
 let width = innerWidth;
