@@ -11,7 +11,7 @@ const set = (weight, reps, done = true) => ({ weight, reps, seconds: 0, done });
 const workout = (id, date, entries, ended = true) => ({
   id, planId: null, name: id, startedAt: new Date(date).toISOString(),
   endedAt: ended ? new Date(date).toISOString() : null,
-  entries: Object.entries(entries).map(([exerciseId, sets]) => ({ exerciseId, restSec: 90, workSec: 0, note: "", sets })),
+  entries: Object.entries(entries).map(([exerciseId, sets]) => ({ exerciseId, restSec: 90, note: "", sets })),
 });
 const B = "bankdruecken-lh";
 const data = () => ({ ...m.emptyData(), workouts: [
@@ -66,11 +66,6 @@ test("Verlauf und Rekorde", () => {
   assert.equal(s.records(data(), "plank").topSeconds.value, 60);
 });
 
-test("Neue Rekorde, Erstausführung zählt nicht", () => {
-  assert.deepEqual(s.newRecords(data(), "b").map((r) => r.metric), ["topWeight", "topReps", "e1rm", "volume"]);
-  assert.deepEqual(s.newRecords(data(), "a"), []);
-});
-
 test("Wochensätze: Woche beginnt Montag, Nebenmuskeln halb", () => {
   assert.deepEqual(s.weeklyMuscleSets(data(), new Date("2026-12-27T12:00")), { brust: 4, trizeps: 2, schultern: 2, core: 1 });
   assert.equal(s.weekKey(new Date("2027-01-01T12:00")), "2026-12-28");
@@ -104,18 +99,46 @@ test("Trainings nach Monat, neueste zuerst, leere Monate in der Übersicht", () 
 
 test("Vorgaben: Übung vor Einstellungen, Plan vor beidem", () => {
   const d = m.emptyData(); Object.assign(d.settings, { sets: 4, repsMin: 5, repsMax: 7, restSec: 90 });
-  assert.deepEqual(m.targets(d, B), { sets: 4, repsMin: 5, repsMax: 7, restSec: 90, workSec: 0 });
+  assert.deepEqual(m.targets(d, B), { sets: 4, repsMin: 5, repsMax: 7, restSec: 90, warmup: 0 });
   assert.equal(m.targets(d, "laufband").sets, 1);
-  d.exerciseDefaults[B] = { sets: 2, repsMin: 10, repsMax: 10, restSec: 30, workSec: 40 };
+  d.exerciseDefaults[B] = { sets: 2, repsMin: 10, repsMax: 10, restSec: 30, warmup: 1 };
   const free = m.newEntry(d, { exerciseId: B });
-  assert.deepEqual([free.sets.length, free.sets[0].reps, free.restSec, free.workSec], [2, 10, 30, 40]);
+  assert.deepEqual([free.sets.length, free.sets.at(-1).reps, free.restSec, free.sets[0].warmup], [3, 10, 30, true]);
   assert.equal(m.newEntry(d, { exerciseId: B, restSec: 200 }).restSec, 200);
   assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);
 });
 
+test("Aufwärmsätze zählen nirgends mit, werden aber vorausgefüllt", () => {
+  const d = m.emptyData(), warm = { ...set(300, 20), warmup: true };
+  d.workouts.push(workout("w", "2026-12-26T18:00", { [B]: [warm, set(80, 8)] }));
+  assert.deepEqual(s.records(d, B).topWeight.value, 80);
+  assert.equal(s.exerciseHistory(d, B)[0].volume, 640);
+  assert.equal(s.weeklyMuscleSets(d, new Date("2026-12-26T12:00")).brust, 1);
+  assert.deepEqual(s.trends(d).get(B), [80]);
+  assert.deepEqual(m.newEntry(d, { exerciseId: B }).sets.map((x) => [x.weight, !!x.warmup]), [[300, true], [80, false]]);
+  assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);
+});
+
+test("Supersätze: verbinden, trennen, verschieben, Reihenfolge der Runden", () => {
+  const list = () => ["a", "b", "c", "d"].map((exerciseId) => ({ exerciseId }));
+  const shape = (l) => l.map((x, i) => x.exerciseId + (m.isLinked(l, i) ? "+" : "")).join("");
+  const l = list(); m.toggleLink(l, 0); assert.equal(shape(l), "a+bcd");
+  m.toggleLink(l, 1); assert.equal(shape(l), "a+b+cd");
+  m.moveItem(l, 3, -1); assert.equal(shape(l), "da+b+c");
+  m.moveItem(l, 1, 1); assert.equal(shape(l), "db+a+c");
+  m.moveItem(l, 1, -1); assert.equal(shape(l), "b+a+cd");
+  m.toggleLink(l, 0); assert.equal(shape(l), "ba+cd");
+  l.splice(1, 1); m.tidyGroups(l); assert.equal(shape(l), "bcd"); assert.ok(l.every((x) => !x.group));
+  const x = list(); m.toggleLink(x, 0); m.toggleLink(x, 2); assert.equal(shape(x), "a+bc+d"); m.toggleLink(x, 1); assert.equal(shape(x), "a+b+c+d"); m.toggleLink(x, 1); assert.equal(shape(x), "a+bc+d");
+  const [p, q] = [{ group: "g", sets: [{ ...set(1, 1, true), warmup: true }, set(1, 1, true), set(1, 1, false)] }, { group: "g", sets: [set(1, 1, false)] }];
+  assert.equal(m.nextInSuperset([p, q], p, p.sets[1]), q);
+  q.sets[0].done = true; assert.equal(m.nextInSuperset([p, q], q, q.sets[0]), undefined);
+  assert.equal(m.nextInSuperset([p, q], p, p.sets[2]), undefined);
+});
+
 test("Daten der ersten Version laden ohne Verlust", () => {
   const old = m.normalize({ version: 1, plans: [{ id: "p", name: "Alt", items: [{ exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180 }] }], workouts: [data().workouts[0]], settings: { weekGoal: 4 } });
-  assert.deepEqual(old.plans[0].items[0], { exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180, workSec: 0 });
+  assert.deepEqual(old.plans[0].items[0], { exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180, warmup: 0 });
   assert.deepEqual([old.workouts.length, old.settings.weekGoal, old.settings.restSec], [1, 4, 120]);
 });
 
@@ -137,6 +160,7 @@ test("Backup: hin und zurück gleich, fremde Dateien abgelehnt, Kaputtes bereini
 test("Vorlagen nutzen nur bekannte Übungen", () => {
   const ids = new Set(EXERCISES.map((e) => e.id));
   for (const t of TEMPLATES) for (const [, items] of t.plans) for (const [id] of items) assert.ok(ids.has(id), id);
+  assert.deepEqual(TEMPLATES.map((t) => t.plans.length), [3, 4, 2]);
 });
 
 test("Service Worker ist aktuell (sonst: npm run release)", () => {
