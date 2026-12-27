@@ -128,16 +128,6 @@ export function toggleLink(list, i) {
   else list.forEach((x, j) => { if (j === i || j === i + 1 || (a && x.group === a) || (b && x.group === b)) x.group = id; });
   tidyGroups(list);
 }
-/** Verschiebt um eine Stelle. Supersätze bleiben zusammen: innerhalb wird getauscht, sonst wandert der ganze Block. */
-export function moveItem(list, i, d) {
-  const other = list[i + d];
-  if (!other) return;
-  const block = (k) => { const g = list[k].group; let a = k, b = k; while (g && list[a - 1]?.group === g) a--; while (g && list[b + 1]?.group === g) b++; return [a, b]; };
-  if (list[i].group && list[i].group === other.group) { list[i + d] = list[i]; list[i] = other; return; }
-  const [first, second] = d > 0 ? [block(i), block(i + 1)] : [block(i - 1), block(i)];
-  const moved = list.splice(second[0], second[1] - second[0] + 1);
-  list.splice(first[0], 0, ...moved);
-}
 /** Nächste Übung im Supersatz, die in derselben Runde noch offen ist, sonst undefined. */
 export function nextInSuperset(entries, entry, set) {
   if (!entry.group) return undefined;

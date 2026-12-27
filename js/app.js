@@ -2,6 +2,7 @@
 import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
 import { exerciseHistory } from "./stats.js";
+import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { TEMPLATES, templateItems } from "./templates.js";
 import { ask, clock, closeSheet, hideToast, html, icon, lineChart, openSheet, parseNum, toast } from "./ui.js";
@@ -264,7 +265,7 @@ function drawMenu() {
   } else steps = views.targetSteps(item, ex);
   const list = menuList(), i = list.indexOf(item), next = list[i + 1];
   const content = views.itemMenu({ title: name(item), steps,
-    link: next ? { name: name(next), on: model.isLinked(list, i) } : null, move: list.length > 1 ? { up: i > 0, down: i < list.length - 1 } : null });
+    link: next ? { name: name(next), on: model.isLinked(list, i) } : null, order: where === "entry" && list.length > 1 });
   if ($("sheet").open) $("sheet").innerHTML = content; else openSheet(content);
 }
 function stepMenu(key, d) {
@@ -392,7 +393,7 @@ const actions = {
   addSet: ({ e }) => { addSet(current().entries[+e]); commit(); },
   entryMenu: ({ e }) => openMenu("entry", current().entries[+e]),
   menuStep: ({ key, d }) => { stepMenu(key, +d); keepScroll(commit); drawMenu(); },
-  menuMove: ({ d }) => { const list = menuList(); model.moveItem(list, list.indexOf(menu.item), +d); if (menu.where === "entry") delete current().work; keepScroll(commit); drawMenu(); },
+  order: () => openSheet(views.order(store.data, current().entries)),
   menuRemove: () => { const list = menuList(); list.splice(list.indexOf(menu.item), 1); model.tidyGroups(list); if (menu.where === "entry") delete current().work; closeSheet(); keepScroll(commit); },
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
   restSkip: () => { delete store.data.active.rest; store.flush(); tick(); },
@@ -435,6 +436,16 @@ document.addEventListener("click", (e) => {
   if (el && !el.disabled) actions[el.dataset.act](el.dataset);
 });
 $("sheet").addEventListener("close", () => { picker = null; menu = null; });
+
+/* ---------- Reihenfolge ---------- */
+
+initSort((order) => {
+  const list = route.page === "plan" ? planById(route.id).items : current().entries;
+  list.splice(0, list.length, ...order.map((i) => list[i]));
+  if (route.page === "training") delete current().work;
+  keepScroll(commit);
+  if ($("sheet").open) $("sheet").innerHTML = views.order(store.data, list);
+});
 
 /* ---------- Eingaben (data-in) ---------- */
 

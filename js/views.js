@@ -18,12 +18,12 @@ const targetText = (item, ex) => [`${item.sets} × ${goal(item, ex)}`, item.rest
 
 /**
  * Das eine Menü für Übungen im Training und im Plan.
- * m: { title, steps: [[key, Name, Text, darf runter, darf rauf]], link: { name, on } | null, move: { up, down } | null }
+ * m: { title, steps: [[key, Name, Text, darf runter, darf rauf]], link: { name, on } | null, order: Zeile zum Verschieben zeigen }
  */
 export const itemMenu = (m) => html`<div class="head"><h2>${m.title}</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
   <div class="lines">${m.steps.map(([key, name, text, less, more]) => html`<div class="row"><span><b>${name}</b></span><div class="stepper"><button class="round" data-act="menuStep" data-key="${key}" data-d="-1" aria-label="Decrease ${name}" ${less ? "" : "disabled"}>−</button><output id="m-${key}">${text}</output><button class="round" data-act="menuStep" data-key="${key}" data-d="1" aria-label="Increase ${name}" ${more ? "" : "disabled"}>+</button></div></div>`)}
     ${m.link && html`<label class="row"><span><b>Superset</b><small>with ${m.link.name}</small></span><input type="checkbox" class="switch" data-in="menuLink" ${m.link.on ? "checked" : ""}></label>`}
-    ${m.move && html`<div class="row"><span><b>Order</b></span><div class="tools"><button class="round" data-act="menuMove" data-d="-1" aria-label="Move up" ${m.move.up ? "" : "disabled"}>${icon("up")}</button><button class="round" data-act="menuMove" data-d="1" aria-label="Move down" ${m.move.down ? "" : "disabled"}>${icon("down")}</button></div></div>`}
+    ${m.order && html`<button class="row" data-act="order"><span><b>Order</b></span>${icon("grip")}</button>`}
     <button class="row danger" data-act="menuRemove"><span><b>Remove</b></span>${icon("trash")}</button></div>`;
 
 /** Zeilen für Sätze, Ziel, Pause und Aufwärmen eines Planeintrags. */
@@ -189,12 +189,30 @@ export function history(data, w, back) {
 
 /* ---------- Eigenes Training bearbeiten ---------- */
 
+/** Liste mit Griffen zum Verschieben. Supersätze sind ein eigener Block mit eigenem Griff, siehe sort.js. */
+function sorter(items, known, row) {
+  const grip = (name) => html`<button class="grip" aria-label="Move ${name}">${icon("grip")}</button>`;
+  const one = (item, i) => html`<div class="sort" data-i="${i}">${row(item, i)}${grip(exerciseName(known, item.exerciseId))}</div>`, blocks = [];
+  for (let i = 0; i < items.length; i++) {
+    const from = i;
+    while (isLinked(items, i)) i++;
+    const names = items.slice(from, i + 1);
+    blocks.push(from === i ? one(items[i], i) : html`<div class="sort set-of"><p class="super">${icon("link")}Superset</p>${grip(`superset ${from + 1}`)}<div class="mates">${names.map((item, n) => one(item, from + n))}</div></div>`);
+  }
+  return html`<div class="sorter">${blocks}</div>`;
+}
+
+export function order(data, entries) {
+  const known = exerciseMap(data);
+  return html`<div class="head"><h2>Order</h2><button class="round tick-done" data-act="closeSheet" aria-label="Done">${icon("check")}</button></div>
+    ${sorter(entries, known, (item) => html`<div class="row"><b>${exerciseName(known, item.exerciseId)}</b></div>`)}`;
+}
+
 export function plan(data, p, back) {
   const known = exerciseMap(data);
   return html`${top("Workout", back)}
     <section class="body"><label class="field">Name<input id="plan-name" data-in="planName" value="${p.name}" maxlength="40" autocomplete="off"></label>
-      ${p.items.length > 0 && html`<div class="items">${p.items.map((item, i) => { const linked = isLinked(p.items, i), linkedUp = isLinked(p.items, i - 1); return html`<button class="row ${linked || linkedUp ? "linked" : ""} ${linkedUp ? "joined" : ""}" data-act="planMenu" data-i="${i}">
-        <span>${linked && !linkedUp && html`<small class="super">${icon("link")}Superset</small>`}<b>${exerciseName(known, item.exerciseId)}</b><small>${targetText(item, known.get(item.exerciseId))}</small></span>${icon("more")}</button>`; })}</div>`}
+      ${p.items.length > 0 && sorter(p.items, known, (item, i) => html`<button class="row" data-act="planMenu" data-i="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${targetText(item, known.get(item.exerciseId))}</small></span></button>`)}
       <button class="btn wide" data-act="pickForPlan">Add exercises</button>
       ${p.items.length > 0 && html`<button class="btn primary wide" data-act="startPlan" data-id="${p.id}">Start workout</button>`}
       <button class="link quiet center" data-act="deletePlan" data-id="${p.id}">Delete workout</button></section>`;
