@@ -46,12 +46,13 @@ function content() {
     }
   }
   route = { page: "start", id: null };
-  return views.start(data, DEMO, days);
+  return views.start(data, days);
 }
 
 const TAB = { start: "start", trainings: "trainings", plan: "trainings", einstellungen: "start", uebungen: "trainings", uebung: "trainings", statistik: "start", verlauf: "start" };
 
 function render() {
+  document.documentElement.dataset.color = store.data.settings.color;
   $("view").innerHTML = content();
   const live = route.page === "training" || route.page === "bearbeiten";
   document.body.dataset.page = route.page;
@@ -379,7 +380,6 @@ const actions = {
   startFree: () => begin(null),
   templateInfo: ({ id }) => openSheet(views.templateInfo(store.data, TEMPLATES.find((t) => t.id === id))),
   details: () => { freshId = null; render(); scrollTo(0, 0); },
-  loadDemo: async () => { store.replaceAll((await import("./demo.js")).demoData()); render(); scrollTo(0, 0); toast("Sample data loaded"); },
   template: ({ id }) => {
     for (const [name, items] of TEMPLATES.find((t) => t.id === id).plans)
       store.data.plans.push(model.newPlan(name, templateItems(items)));
@@ -484,6 +484,7 @@ const actions = {
     if (!(await ask("Delete workout?", "It will also disappear from your stats.", "Delete", true))) return;
     store.data.workouts = store.data.workouts.filter((w) => w.id !== id); store.flush(); go("start");
   },
+  color: ({ color }) => { store.data.settings.color = color; keepScroll(commit); },
   step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); keepScroll(commit); },
   backup,
   wipe: async () => {
@@ -547,6 +548,8 @@ document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "set
 /* ---------- Start ---------- */
 
 store.load(toast);
+// Die Probeversion öffnet immer mit gefüllten Trainings.
+if (DEMO && !store.data.workouts.length) store.replaceAll((await import("./demo.js")).demoData());
 addEventListener("hashchange", navigate);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); wakeLock(); } });
 let width = innerWidth;

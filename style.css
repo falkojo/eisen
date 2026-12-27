@@ -2,9 +2,17 @@
 :root {
   color-scheme: dark;
   --bg: #0a0c10; --card: #161a21; --field: #222831; --line: #20252e; --ink: #f1f5f9; --soft: #98a3b3;
-  --ice: #8fd6ff; --on-ice: #04141f; --dim: #1d3a4c; --danger: #ff8080;
+  --danger: #ff8080;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
 }
+/* Farbe aus den Einstellungen. Alle haben ähnliche Helligkeit und Sättigung wie das Eisblau (OKLCH), nur einen anderen Farbton.
+   --ice heißt so, weil Eisblau die erste war. Die Punkte zur Auswahl tragen dasselbe Attribut und zeigen so ihre eigene Farbe. */
+:root, [data-color="blue"] { --ice: #8fd6ff; --on-ice: #04141f; --dim: #1d3a4c; --fill: #2c5a75 }
+[data-color="lavender"] { --ice: #c5affc; --on-ice: #140f1f; --dim: #39314e; --fill: #594b7a }
+[data-color="pink"] { --ice: #fca6cc; --on-ice: #1d0c14; --dim: #4b2b39; --fill: #754259 }
+[data-color="red"] { --ice: #f98e8b; --on-ice: #1f0c0c; --dim: #4e2b2a; --fill: #7a4241; --danger: #ff4d55 }
+[data-color="peach"] { --ice: #fcbb82; --on-ice: #1c0f04; --dim: #4a3018; --fill: #734a23 }
+[data-color="mint"] { --ice: #8fe6c1; --on-ice: #03170f; --dim: #183f30; --fill: #21624a }
 * { box-sizing: border-box; min-width: 0; margin: 0; -webkit-tap-highlight-color: transparent }
 [hidden] { display: none !important }
 html { -webkit-text-size-adjust: 100%; background: var(--bg) }
@@ -104,7 +112,7 @@ details { margin-top: 10px } summary { cursor: pointer; list-style: none } summa
 #dock { position: fixed; inset: auto 0 0; z-index: 10 } #dock > * { margin-inline: 12px }
 #tabs { display: grid; grid-template-columns: repeat(2, 1fr); margin: 0 !important; padding: 4px 10px calc(4px + var(--safe-b)); background: var(--bg); border-top: 1px solid var(--line) } #tabs a { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 52px; color: var(--soft); font-size: 11px; font-weight: 600; text-decoration: none } #tabs .icon { width: 25px; height: 25px } #tabs a[aria-current] { color: var(--ice) } #tabs a[aria-current] .icon { stroke-width: 2.7 }
 #resume { display: flex; justify-content: space-between; margin-bottom: 10px; padding: 15px 18px; border-radius: 16px; background: var(--ice); color: var(--on-ice); font-weight: 650; text-decoration: none }
-#rest { position: relative; overflow: hidden; display: flex; align-items: center; gap: 4px; margin-bottom: 10px; padding: 8px 6px 8px 18px; border-radius: 18px; background: var(--field); isolation: isolate } #rest-fill { position: absolute; inset: 0; z-index: -1; background: #2c5a75; transform-origin: left; transition: transform .25s linear }
+#rest { position: relative; overflow: hidden; display: flex; align-items: center; gap: 4px; margin-bottom: 10px; padding: 8px 6px 8px 18px; border-radius: 18px; background: var(--field); isolation: isolate } #rest-fill { position: absolute; inset: 0; z-index: -1; background: var(--fill); transform-origin: left; transition: transform .25s linear }
 #rest a { flex: 1; display: grid; color: inherit; text-decoration: none } #rest-label { color: inherit; opacity: .8; font-size: 13px; line-height: 1.2 } #rest-time { font-size: 28px; line-height: 1.1; letter-spacing: -.03em } #rest.work .for-rest, #rest:not(.work) .for-work { display: none } #rest button { min-height: 44px; padding: 0 12px; font-weight: 600; font-size: 15px } #rest.over { background: var(--ice); color: var(--on-ice) } #rest.over #rest-time { font-size: 21px } #rest.over #rest-fill { display: none } body:has(#tabs[hidden]) #rest { margin-bottom: calc(14px + var(--safe-b)) }
 #sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: 640px; max-height: 88dvh; margin: 0 auto; padding: 30px 20px calc(20px + var(--safe-b)); border: 0; border-radius: 22px 22px 0 0; background: #12151b linear-gradient(#46505e, #46505e) center 10px / 38px 4px no-repeat; color: var(--ink); overflow-y: auto; overscroll-behavior: contain } #sheet[open] { animation: rise .25s cubic-bezier(.2, .8, .3, 1) } #sheet:focus { outline: none } #sheet::backdrop { background: #000000a8 } #sheet > h2 { font-size: 22px; margin-bottom: 8px } #sheet > p { color: var(--soft) } #sheet > .stack, #sheet form { margin-top: 18px } #sheet > .field { margin-top: 14px } #sheet form { display: grid; gap: 16px } @keyframes rise { from { transform: translateY(40%) } }
 #sheet .field input, #sheet .field select, #sheet input[type="search"], #sheet .chip:not(:has(:checked)), #sheet .chips [aria-pressed="false"] { background: var(--field) } #sheet .btn:not(.primary) { background: var(--field) }
@@ -126,3 +134,4 @@ details { margin-top: 10px } summary { cursor: pointer; list-style: none } summa
 .set-of > .super { min-height: 40px } .set-of > .grip { height: 40px } .set-of { padding-top: 6px } .mates > .sort:first-child > .row { min-height: 52px; padding-top: 4px }
 .columns b { min-width: 100%; width: max-content } .columns button:last-child b { justify-self: end }
 @media (max-width: 370px) { .area { gap: 14px } .area a { font-size: 22px } }
+.colors { padding: 14px 0 16px; display: grid; gap: 12px } .colors > div { display: flex; justify-content: space-between } .colors button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--ice); color: var(--on-ice) } .colors button .icon { stroke-width: 3; opacity: 0 } .colors [aria-pressed="true"] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ice) } .colors [aria-pressed="true"] .icon { opacity: 1 }
