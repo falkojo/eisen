@@ -274,7 +274,7 @@ function stepMenu(key, d) {
     if (key === "sets") { if (d > 0) addSet(item); else item.sets.pop(); }
     else {
       const n = item.sets.filter((x) => x.warmup).length;
-      if (d > 0) item.sets.splice(n, 0, model.warmupSet(model.lastSets(data, item.exerciseId, Date.parse(current().startedAt), true)[n]));
+      if (d > 0) item.sets.splice(n, 0, model.warmupSet());
       else item.sets.splice(n - 1, 1);
     }
     return;
@@ -447,7 +447,7 @@ const inputs = {
     const ex = model.exerciseMap(store.data).get(entry.exerciseId);
     set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value) * (key === "seconds" ? views.timeUnit(ex) : 1));
     // Folgende offene Sätze mit demselben Wert ziehen mit.
-    entry.sets.forEach((x, i) => { if (i > +s && !x.done && !x.warmup === !set.warmup && x[key] === old) { x[key] = set[key]; const other = $(`f-${e}-${i}-${key}`); if (other) other.value = el.value; } });
+    entry.sets.forEach((x, i) => { if (i > +s && !x.done && !x.warmup && x[key] === old) { x[key] = set[key]; const other = $(`f-${e}-${i}-${key}`); if (other) other.value = el.value; } });
   },
   menuLink: () => { const list = menuList(); model.toggleLink(list, list.indexOf(menu.item)); keepScroll(commit); drawMenu(); },
   planName: (el) => { planById(route.id).name = el.value.trim() || "Workout"; },

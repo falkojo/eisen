@@ -126,7 +126,7 @@ test("Aufwärmsätze zählen nirgends mit, werden aber vorausgefüllt", () => {
   assert.equal(s.exerciseHistory(d, B)[0].volume, 640);
   assert.equal(s.summary(d, s.period("week", 0, new Date("2026-12-26T12:00"))).muscles.brust, 1);
   assert.deepEqual(s.trends(d).get(B), [80]);
-  assert.deepEqual(m.newEntry(d, { exerciseId: B }).sets.map((x) => [x.weight, !!x.warmup]), [[300, true], [80, false]]);
+  assert.deepEqual(m.newEntry(d, { exerciseId: B }).sets.map((x) => [x.weight, !!x.warmup]), [[0, true], [80, false]]);
   assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))), d);
 });
 

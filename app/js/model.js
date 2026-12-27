@@ -162,7 +162,7 @@ export function newEntry(data, item, now = new Date()) {
   return {
     exerciseId: item.exerciseId, restSec: want.restSec, note: "", ...(item.group && { group: item.group }),
     ...(item.repsMin && { repsMin: want.repsMin, repsMax: want.repsMax }), // Ein Ziel gibt es nur aus einem Plan.
-    sets: [...Array.from({ length: item.warmup ?? (last.length ? lastWarm.length : want.warmup) }, (_, i) => warmupSet(lastWarm[i])), ...Array.from({ length: item.sets ?? (last.length || want.sets) }, (_, i) => {
+    sets: [...Array.from({ length: item.warmup ?? (last.length ? lastWarm.length : want.warmup) }, warmupSet), ...Array.from({ length: item.sets ?? (last.length || want.sets) }, (_, i) => {
       const l = last[i] ?? last.at(-1);
       return {
         weight: l?.weight ?? 0, reps: isTime ? 0 : l?.reps ?? want.repsMin,
@@ -172,8 +172,8 @@ export function newEntry(data, item, now = new Date()) {
   };
 }
 
-/** Aufwärmsatz: Gewicht und Wiederholungen sind freiwillig. */
-export const warmupSet = (last) => ({ weight: last?.weight ?? 0, reps: last?.reps ?? 0, seconds: last?.seconds ?? 0, done: false, warmup: true });
+/** Aufwärmsatz: wird nur abgehakt, ohne Gewicht und Wiederholungen. */
+export const warmupSet = () => ({ weight: 0, reps: 0, seconds: 0, done: false, warmup: true });
 
 /** Beendet ein Training und verwirft nicht erledigte Sätze. Verändert das Original nicht. */
 export const finishWorkout = (workout, now = new Date()) => ({
