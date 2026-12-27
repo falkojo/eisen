@@ -183,7 +183,7 @@ async function begin(plan) {
 
 async function backup() {
   if (DEMO) { toast("In der Vorschau geht das nicht, in der fertigen App schon."); return; }
-  const { data } = store, name = `eisen-backup-${new Date().toLocaleDateString("sv-SE")}.json`;
+  const { data } = store, name = `duo-backup-${new Date().toLocaleDateString("sv-SE")}.json`;
   const saved = { ...data, settings: { ...data.settings, lastBackup: new Date().toISOString() } }, text = JSON.stringify(saved);
   const file = new File([text], name, { type: "application/json" });
   try {

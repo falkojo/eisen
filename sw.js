@@ -1,6 +1,6 @@
 // Hält die App offline verfügbar. VERSION und FILES schreibt `npm run release`.
-const VERSION = "8f95c95befa8";
-const FILES = ["./","fonts/archivo.woff2","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","index.html","js/app.js","js/demo.js","js/exercises.js","js/model.js","js/stats.js","js/store.js","js/templates.js","js/ui.js","js/views.js","manifest.webmanifest","style.css"];
+const VERSION = "fef1f6cb4a23";
+const FILES = ["./","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","index.html","js/app.js","js/demo.js","js/exercises.js","js/model.js","js/stats.js","js/store.js","js/templates.js","js/ui.js","js/views.js","manifest.webmanifest","style.css"];
 const CACHE = `eisen-${VERSION}`;
 
 self.addEventListener("install", (e) => {
