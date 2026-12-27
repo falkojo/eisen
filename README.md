@@ -6,3 +6,9 @@ Trainingstagebuch als Web-App fürs iPhone. Reines HTML, CSS und JavaScript ohne
 - `npm test` prüft Berechnungen und Daten, `npm start` öffnet die App unter http://localhost:8080.
 - Nach jeder Änderung in `app/` einmal `npm run release` ausführen, sonst bekommen Handys die neue Version nicht.
 - Schrift: Archivo (SIL Open Font License, `app/fonts/LICENSE.txt`).
+
+## Veröffentlichen
+
+GitHub Pages liefert den Zweig `gh-pages` aus, der nur den Inhalt von `app/` enthält. Nach einem Commit auf `main`:
+
+    git subtree push --prefix app origin gh-pages
