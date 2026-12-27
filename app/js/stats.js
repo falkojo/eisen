@@ -38,6 +38,13 @@ export const exerciseHistory = (data, exerciseId) =>
     }];
   });
 
+/** Zuwachs: letzter Wert im Zeitraum minus letzter Wert davor, sonst minus erster im Zeitraum. */
+export function gain(data, exerciseId, metric, [from, to]) {
+  const past = exerciseHistory(data, exerciseId), at = (p) => Date.parse(p.date), inside = past.filter((p) => at(p) >= from && at(p) < to);
+  const start = past.findLast((p) => at(p) < from) ?? inside[0];
+  return inside.length ? inside.at(-1)[metric] - start[metric] : 0;
+}
+
 const METRICS = ["topWeight", "topReps", "topSeconds", "e1rm", "volume"];
 
 /** Bestwerte einer Übung: { topWeight: { value, date }, ... }. Bei Gleichstand gilt das frühere Datum. */

@@ -101,6 +101,8 @@ test("Zeiträume: Woche, Monat, Jahr", () => {
   const count = (n) => s.summary(d, s.period("month", n, new Date("2026-12-31T12:00"))).count;
   assert.deepEqual([count(0), count(1), count(2)], [3, 0, 1]);
   assert.deepEqual(s.trends(d).get(B), [70, 80, 82.5]);
+  const plus = (n) => s.gain(d, B, "topWeight", s.period("month", n, new Date("2026-12-31T12:00")));
+  assert.deepEqual([plus(0), plus(1), plus(2)], [12.5, 0, 0]);
   assert.deepEqual(s.trends(d).get("plank"), [60]);
 });
 
