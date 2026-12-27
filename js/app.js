@@ -8,7 +8,7 @@ import { ask, clock, closeSheet, hideToast, html, icon, lineChart, openSheet, pa
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const filter = { q: "", muscle: "" }, statState = { kind: "month", offset: 0, metric: "count" }, days = { open: {}, all: false };
+const filter = { q: "", muscle: "" }, statState = { kind: "week", offset: 0, metric: "count" }, days = { open: {}, all: false };
 const DEMO = document.documentElement.dataset.demo !== undefined;
 let calendarBack = 0, picker = null, metric = null, freshId = null, route = {}, trail = [];
 
@@ -29,7 +29,8 @@ function content() {
   if (page === "training" && data.active) return views.workout(data, data.active, false);
   if (page === "bearbeiten" && workoutById(id)) return views.workout(data, workoutById(id), true);
   if (page === "verlauf" && workoutById(id)) return id === freshId ? views.finishedSummary(data, workoutById(id)) : views.history(data, workoutById(id), trail.at(-2) ?? "start");
-  if (page === "plan" && planById(id)) return views.plan(data, planById(id));
+  if (page === "plan" && planById(id)) return views.plan(data, planById(id), "trainings");
+  if (page === "trainings") return views.trainings(data);
   if (page === "uebungen") return views.exercises(data, filter);
   if (page === "statistik") return views.statistics(data, statState);
   if (page === "einstellungen") return views.settings(data, store.persistent);
@@ -45,7 +46,7 @@ function content() {
   return views.start(data, DEMO, days);
 }
 
-const TAB = { start: "start", plan: "start", einstellungen: "start", uebungen: "uebungen", uebung: "uebungen", statistik: "statistik", verlauf: "start" };
+const TAB = { start: "start", trainings: "trainings", plan: "trainings", einstellungen: "start", uebungen: "trainings", uebung: "trainings", statistik: "start", verlauf: "start" };
 
 function render() {
   $("view").innerHTML = content();
@@ -67,7 +68,7 @@ function drawChart() {
 
 function navigate() {
   closeSheet(); hideToast();
-  route = parse();
+  route = parse(); dropEmpty();
   const here = route.id ? `${route.page}-${route.id}` : route.page;
   const seen = trail.lastIndexOf(here);
   trail = seen >= 0 ? trail.slice(0, seen + 1) : [...trail, here];
@@ -75,6 +76,13 @@ function navigate() {
   render();
   scrollTo(0, 0);
   wakeLock();
+}
+
+/** Entfernt neu angelegte Trainings, die leer wieder verlassen wurden. */
+const NEW_NAME = "Neues Training";
+function dropEmpty() {
+  const { data } = store, kept = data.plans.filter((p) => p.items.length || p.name !== NEW_NAME || p.id === route.id);
+  if (kept.length < data.plans.length) { data.plans = kept; store.flush(); }
 }
 
 const commit = () => { store.flush(); render(); };
@@ -204,10 +212,10 @@ function openPicker(done) {
   drawPicker();
 }
 function drawPicker() {
-  openSheet(html`<div class="picker-top"><div class="head"><h2>Übungen wählen</h2><button class="round" data-act="closeSheet" aria-label="Schließen">${icon("close")}</button></div>
+  openSheet(html`<div class="picker-top"><div class="head"><h2>Übungen</h2><button class="round" data-act="closeSheet" aria-label="Schließen">${icon("close")}</button></div>
     <input type="search" id="pq" data-in="pickSearch" placeholder="Suchen" aria-label="Übung suchen" value="${picker.q}" autocomplete="off">${views.chips(picker.muscle, "pickFilter")}</div>
     <div id="pick-results">${views.exerciseRows(store.data, picker, pickerRow)}</div>
-    <div class="picker-foot"><button class="btn" data-act="newExercise">Neu anlegen</button><button class="btn primary" id="pick-done" data-act="pickDone"></button></div>`, "tall");
+    <div class="picker-foot"><button class="btn" data-act="newExercise">Neue Übung</button><button class="btn primary" id="pick-done" data-act="pickDone"></button></div>`, "tall");
   pickLabel();
 }
 const pickLabel = () => { const n = picker.chosen.length; $("pick-done").textContent = n ? `${n} hinzufügen` : "Hinzufügen"; $("pick-done").disabled = !n; };
@@ -215,7 +223,7 @@ const pickResults = () => { $("pick-results").innerHTML = html`${views.exerciseR
 
 function exerciseForm(ex) {
   const option = (value, label, chosen) => html`<option value="${value}" ${value === chosen ? "selected" : ""}>${label}</option>`;
-  openSheet(html`<h2>${ex ? "Übung bearbeiten" : "Eigene Übung"}</h2><form id="exercise-form" data-id="${ex?.id ?? ""}">
+  openSheet(html`<h2>${ex ? "Übung bearbeiten" : "Neue Übung"}</h2><form id="exercise-form" data-id="${ex?.id ?? ""}">
     <label class="field">Name<input id="x-name" name="name" required maxlength="60" autocomplete="off" value="${ex?.name ?? picker?.q ?? ""}"></label>
     <label class="field">Hauptmuskel<select id="x-muscle" name="muscle">${Object.entries(MUSCLES).map(([k, v]) => option(k, v, ex?.muscle))}</select></label>
     <fieldset><legend>Trainiert auch mit</legend><div class="wrap">${Object.entries(MUSCLES).map(([k, v]) => html`<label class="chip"><input type="checkbox" name="secondary" value="${k}" ${ex?.secondary.includes(k) ? "checked" : ""}>${v}</label>`)}</div></fieldset>
@@ -291,7 +299,7 @@ function addSet(entry) {
 async function begin(plan) {
   const { data } = store;
   if (data.active) {
-    if (!(await ask("Es läuft schon ein Training", `Beende oder verwirf zuerst „${data.active.name}“.`, "Zum laufenden Training"))) return;
+    if (!(await ask("Es läuft schon ein Training", `Beende oder lösche zuerst „${data.active.name}“.`, "Zum laufenden Training"))) return;
   } else { data.active = model.startWorkout(data, plan); store.flush(); }
   unlockAudio();
   go("training");
@@ -320,19 +328,19 @@ const actions = {
   closeSheet: () => { closeSheet(); },
   startPlan: ({ id }) => begin(planById(id)),
   startFree: () => begin(null),
-  addPlan: () => openSheet(views.planSources()),
+  startList: () => (store.data.plans.length ? openSheet(views.startList(store.data)) : go("trainings")),
   templateInfo: ({ id }) => openSheet(views.templateInfo(store.data, TEMPLATES.find((t) => t.id === id))),
   details: () => { freshId = null; render(); scrollTo(0, 0); },
   loadDemo: async () => { store.replaceAll((await import("./demo.js")).demoData()); render(); scrollTo(0, 0); toast("Beispieldaten geladen"); },
   template: ({ id }) => {
     for (const [name, items] of TEMPLATES.find((t) => t.id === id).plans)
       store.data.plans.push(model.newPlan(name, templateItems(items)));
-    closeSheet(); commit(); toast("Pläne hinzugefügt");
+    closeSheet(); commit(); scrollTo(0, 0); toast("Hinzugefügt");
   },
-  newPlan: () => { const p = model.newPlan("Neuer Plan"); store.data.plans.push(p); store.flush(); go(`plan-${p.id}`); },
+  newPlan: () => { const p = model.newPlan(NEW_NAME); store.data.plans.push(p); store.flush(); go(`plan-${p.id}`); },
   deletePlan: async ({ id }) => {
-    if (!(await ask("Plan löschen?", "Deine bisherigen Trainings bleiben erhalten.", "Plan löschen", true))) return;
-    store.data.plans = store.data.plans.filter((p) => p.id !== id); store.flush(); go("start");
+    if (!(await ask("Training löschen?", "Was du schon trainiert hast, bleibt erhalten.", "Löschen", true))) return;
+    store.data.plans = store.data.plans.filter((p) => p.id !== id); store.flush(); go("trainings");
   },
   planMenu: ({ i }) => openMenu("plan", planById(route.id).items[+i]),
   pickForPlan: () => openPicker((ids) => { planById(route.id).items.push(...ids.map((exerciseId) => ({ exerciseId, ...model.targets(store.data, exerciseId) }))); }),
@@ -353,6 +361,7 @@ const actions = {
   },
   filter: ({ m }) => { filter.muscle = m; for (const b of document.querySelectorAll("#view .chips button")) b.setAttribute("aria-pressed", b.dataset.m === m); searchResults(); },
   metric: ({ m }) => { metric = m; keepScroll(render); },
+  statistics: () => { statState.kind = "week"; statState.offset = 0; go("statistik"); },
   statKind: ({ m }) => { statState.kind = m; statState.offset = 0; keepScroll(render); },
   statMetric: ({ m }) => { statState.metric = m; keepScroll(render); },
   statPick: ({ n }) => { statState.offset = +n; keepScroll(render); },
@@ -400,7 +409,7 @@ const actions = {
     freshId = finished.id; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
   },
   discard: async () => {
-    if (!(await ask("Training verwerfen?", "Alle Sätze aus diesem Training gehen verloren.", "Verwerfen", true))) return;
+    if (!(await ask("Training löschen?", "Alle Sätze aus diesem Training gehen verloren.", "Löschen", true))) return;
     store.data.active = null; store.flush(); go("start");
   },
   editDone: () => {
@@ -415,7 +424,7 @@ const actions = {
   step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); keepScroll(commit); },
   backup,
   wipe: async () => {
-    if (!(await ask("Alle Daten löschen?", "Pläne, Trainings und eigene Übungen werden von diesem Gerät entfernt. Ohne Backup sind sie weg.", "Alles löschen", true))) return;
+    if (!(await ask("Alle Daten löschen?", "Alle Trainings und eigenen Übungen werden von diesem Gerät entfernt. Ohne Backup sind sie weg.", "Alles löschen", true))) return;
     store.replaceAll(model.emptyData()); go("start");
   },
 };
@@ -441,7 +450,7 @@ const inputs = {
     entry.sets.forEach((x, i) => { if (i > +s && !x.done && !x.warmup === !set.warmup && x[key] === old) { x[key] = set[key]; const other = $(`f-${e}-${i}-${key}`); if (other) other.value = el.value; } });
   },
   menuLink: () => { const list = menuList(); model.toggleLink(list, list.indexOf(menu.item)); keepScroll(commit); drawMenu(); },
-  planName: (el) => { planById(route.id).name = el.value.trim() || "Plan"; },
+  planName: (el) => { planById(route.id).name = el.value.trim() || "Training"; },
   toggle: (el) => { store.data.settings[el.dataset.key] = el.checked; },
   search: (el) => { filter.q = el.value; searchResults(); },
   pickSearch: (el) => { picker.q = el.value; pickResults(); },
@@ -450,7 +459,7 @@ const inputs = {
     if (!file) return;
     let next;
     try { next = model.normalize(JSON.parse(await file.text())); } catch { toast("Diese Datei ist kein gültiges Backup."); return; }
-    if (await ask("Backup einspielen?", `Es enthält ${next.workouts.length} Trainings und ${next.plans.length} Pläne und ersetzt alle Daten auf diesem Gerät.`, "Ersetzen", true)) { store.replaceAll(next); go("start"); toast("Backup eingespielt"); }
+    if (await ask("Backup einspielen?", `Es ersetzt alle Daten auf diesem Gerät.`, "Ersetzen", true)) { store.replaceAll(next); go("start"); toast("Backup eingespielt"); }
   },
 };
 document.addEventListener("input", (e) => { const fn = inputs[e.target.dataset?.in]; if (fn) { fn(e.target); store.saveSoon(); } });

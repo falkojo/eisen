@@ -7,14 +7,14 @@ const SPLIT = ["Meta-Analyse 2024: Split und Ganzkörper bauen bei gleicher Satz
 const LEG_CURL = ["Studie: Beinbeuger sitzend brachte mehr Wachstum als liegend", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7969179/"];
 
 export const TEMPLATES = [
-  { id: "ppl", name: "Push, Pull, Beine", hint: "3 Einheiten, am besten 6 Tage pro Woche",
-    why: "Jede Einheit zweimal pro Woche ergibt für alle großen Muskeln mindestens 10 Sätze. Bei nur 3 Tagen ist es die Hälfte.",
+  { id: "ppl", name: "Push, Pull, Beine", hint: "3 Trainings, am besten 6 Tage pro Woche",
+    why: "Jedes Training zweimal pro Woche ergibt für alle großen Muskeln mindestens 10 Sätze. Bei nur 3 Tagen ist es die Hälfte.",
     sources: [VOLUME, REPS, REST, SPLIT, LEG_CURL], plans: [
     ["Push", [["bankdruecken-lh", 4, 6, 10, 150, 2], ["schraegbank-kh", 3, 8, 12, 120], ["butterfly", 2, 10, 15, 90], ["seitheben-kabel", 4, 12, 20, 75], ["trizeps-ueberkopf", 3, 10, 15, 75], ["trizepsdruecken-seil", 2, 10, 15, 75]]],
     ["Pull", [["latzug", 4, 8, 12, 120, 2], ["rudern-brustgestuetzt", 4, 8, 12, 120], ["ueberzuege-kabel", 2, 10, 15, 90], ["reverse-butterfly", 3, 12, 20, 75], ["curls-schraegbank", 3, 8, 12, 75], ["hammercurls", 2, 10, 15, 75]]],
     ["Beine", [["kniebeuge", 4, 6, 10, 180, 2], ["rdl", 3, 8, 12, 150], ["beinstrecker", 3, 10, 15, 90], ["beinbeuger-sitzend", 3, 10, 15, 90], ["hip-thrust", 2, 8, 12, 120], ["wadenheben-stehend", 5, 8, 15, 75]]],
   ] },
-  { id: "frauen", name: "Frauen-Split mit Fokus Gesäß", hint: "4 Einheiten, 4 Tage pro Woche",
+  { id: "frauen", name: "Frauen, Fokus Gesäß", hint: "4 Trainings, 4 Tage pro Woche",
     why: "Das Gesäß bekommt pro Woche 16 direkte Sätze und arbeitet bei Kniebeugen, Split Squats und Kreuzheben zusätzlich mit. Frauen bauen im Verhältnis genauso gut Muskeln auf wie Männer. Anders ist hier also nur der Schwerpunkt, nicht die Art zu trainieren.",
     sources: [["Studie 2023: Hip Thrust und Kniebeugen ließen das Gesäß ähnlich wachsen, Kniebeugen zusätzlich die Oberschenkel", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10593473/"],
       ["Meta-Analyse 2025: im Verhältnis ähnlicher Muskelaufbau bei Frauen und Männern", "https://pmc.ncbi.nlm.nih.gov/articles/PMC11869894/"], VOLUME, REPS, REST, LEG_CURL], plans: [
@@ -23,7 +23,7 @@ export const TEMPLATES = [
     ["Gesäß und Beine B", [["kniebeuge", 4, 6, 10, 180, 2], ["hip-thrust", 4, 10, 15, 120, 1], ["beinbeuger-sitzend", 4, 10, 15, 90], ["kickbacks", 4, 12, 20, 75]]],
     ["Oberkörper B", [["rudern-brustgestuetzt", 4, 8, 12, 120, 1], ["schulterdruecken-kh", 3, 8, 12, 120, 1], ["brustpresse", 3, 8, 12, 120], ["latzug-neutral", 3, 8, 12, 120], ["seitheben-kabel", 3, 12, 20, 75]]],
   ] },
-  { id: "gk", name: "Ganzkörper A und B", hint: "2 Einheiten, 2 bis 4 Tage pro Woche im Wechsel",
+  { id: "gk", name: "Ganzkörper A und B", hint: "2 Trainings, 2 bis 4 Tage pro Woche im Wechsel",
     why: "Zwei Tage pro Woche ergeben etwa 7 bis 8 Sätze für die großen Muskeln. Wer das Maximum will, wechselt A und B an 3 bis 4 Tagen ab und kommt so über 10 Sätze.",
     sources: [SPLIT, ["Studie 2022 mit 50 Frauen: zweimal Ganzkörper war so wirksam wie ein Split an vier Tagen", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9107721/"], VOLUME, REPS, REST, LEG_CURL], plans: [
     ["Ganzkörper A", [["kniebeuge", 4, 6, 10, 180, 2], ["bankdruecken-lh", 4, 6, 10, 150, 2], ["rudern-brustgestuetzt", 4, 8, 12, 120], ["beinbeuger-sitzend", 3, 10, 15, 90], ["seitheben-kabel", 3, 12, 20, 75], ["trizeps-ueberkopf", 3, 10, 15, 75]]],

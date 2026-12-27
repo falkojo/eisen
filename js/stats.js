@@ -38,22 +38,6 @@ export const exerciseHistory = (data, exerciseId) =>
     }];
   });
 
-/** Zuwachs: letzter Wert im Zeitraum minus letzter Wert davor, sonst minus erster im Zeitraum. */
-export function gain(data, exerciseId, metric, [from, to]) {
-  const past = exerciseHistory(data, exerciseId), at = (p) => Date.parse(p.date), inside = past.filter((p) => at(p) >= from && at(p) < to);
-  const start = past.findLast((p) => at(p) < from) ?? inside[0];
-  return inside.length ? inside.at(-1)[metric] - start[metric] : 0;
-}
-
-/** Übungen mit dem größten Gewichtszuwachs der letzten 90 Tage: [{ id, plus, since, values }], höchstens fünf, ab drei Trainings. */
-export function highlights(data, now = new Date()) {
-  const from = now - 90 * 864e5, ids = [...exerciseMap(data).values()].filter((e) => e.type === "weight").map((e) => e.id), trained = trends(data);
-  return ids.filter((id) => trained.get(id)?.length >= 3).flatMap((id) => {
-    const past = exerciseHistory(data, id).filter((p) => Date.parse(p.date) >= from), first = past[0]?.topWeight, plus = past.length < 3 || !first ? 0 : past.at(-1).topWeight - first;
-    return plus > 0 ? [{ id, plus, since: past[0].date, values: past.map((p) => p.topWeight), share: plus / first }] : [];
-  }).sort((a, b) => b.share - a.share).slice(0, 5);
-}
-
 const METRICS = ["topWeight", "topReps", "topSeconds", "e1rm", "volume"];
 
 /** Bestwerte einer Übung: { topWeight: { value, date }, ... }. Bei Gleichstand gilt das frühere Datum. */
@@ -73,11 +57,11 @@ export function period(kind, offset = 0, date = new Date()) {
 }
 
 /**
- * Alles über einen Zeitraum: { count, minutes, sets, volume, muscles{}, exercises: [[id, Anzahl Trainings]] häufigste zuerst }.
+ * Alles über einen Zeitraum: { count, minutes, sets, volume, muscles{} }.
  * Nebenmuskeln zählen als halber Satz, Aufwärmsätze und Cardio nicht als Sätze.
  */
 export function summary(data, [from, to]) {
-  const known = exerciseMap(data), result = { count: 0, minutes: 0, sets: 0, volume: 0, muscles: {} }, times = new Map();
+  const known = exerciseMap(data), result = { count: 0, minutes: 0, sets: 0, volume: 0, muscles: {} };
   for (const w of finished(data)) {
     const start = Date.parse(w.startedAt);
     if (start < from || start >= to) continue;
@@ -86,7 +70,6 @@ export function summary(data, [from, to]) {
     for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
       const sets = doneSets(w, id), exercise = known.get(id);
       if (!sets.length) continue;
-      times.set(id, (times.get(id) ?? 0) + 1);
       result.volume += volume(sets);
       if (exercise?.muscle === "cardio") continue;
       result.sets += sets.length;
@@ -95,7 +78,7 @@ export function summary(data, [from, to]) {
       for (const m of exercise.secondary) result.muscles[m] = (result.muscles[m] ?? 0) + sets.length / 2;
     }
   }
-  return { ...result, exercises: [...times].sort((x, y) => y[1] - x[1]) };
+  return result;
 }
 
 /** Trainings pro Tag eines Monats (month 1-12): { "2026-12-27": [workoutId] }. */
