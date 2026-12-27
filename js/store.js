@@ -1,7 +1,9 @@
 // Speichert alles als ein JSON-Dokument im Browser dieses Geräts. Kein Server beteiligt.
 import { emptyData, normalize } from "./model.js";
 
-const KEY = "eisen-data";
+// Der Name stammt aus der ersten Version. Nicht ändern, sonst fehlen die gespeicherten Trainings.
+// Die Vorschau bekommt einen eigenen Bereich.
+const KEY = document.documentElement.dataset.demo === undefined ? "eisen-data" : "duo-vorschau";
 let timer = null, onError = () => {};
 
 export let data = emptyData();

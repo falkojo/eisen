@@ -17,7 +17,7 @@
 <body>
 <main id="view"></main>
 <div id="dock">
-  <div id="rest" role="timer" hidden><i id="rest-fill"></i><a id="rest-time" href="#training"></a><button data-act="restAdd" data-d="30">+30 s</button><button data-act="restSkip">Überspringen</button></div>
+  <div id="rest" role="timer" hidden><i id="rest-fill"></i><a href="#training"><small id="rest-label"></small><b id="rest-time"></b></a><button class="for-rest" data-act="restAdd" data-d="30">+30 s</button><button class="for-rest" data-act="restSkip">Überspringen</button><button class="for-work" data-act="workCancel">Abbrechen</button><button class="for-work" data-act="workDone">Fertig</button></div>
   <a id="resume" href="#training" hidden><span id="resume-name"></span><b id="resume-time"></b></a>
   <nav id="tabs" aria-label="Hauptmenü">
     <a href="#start" data-tab="start" aria-label="Training"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20M6 7v10M9 5v14M15 5v14M18 7v10"/></svg></a>
