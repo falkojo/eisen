@@ -59,8 +59,6 @@ const spring = (t, pace, bounce) => {
   const swing = pace * (0.35 + bounce), damp = pace * (0.95 - 0.55 * bounce);
   return 1 - Math.exp(-damp * t) * (Math.cos(swing * t) + (damp / swing) * Math.sin(swing * t));
 };
-/** Stoß, der ausschwingt: beginnt und endet bei 0. */
-const kick = (t, pace, fade) => (t <= 0 ? 0 : Math.exp(-fade * t) * Math.sin(pace * t));
 
 const MARGIN = 70, FIELD = { x: 100 + 2 * MARGIN, y: 120 + 2 * MARGIN };
 /** Ab diesem Radius brennt die ganze Flamme. */
@@ -124,21 +122,21 @@ const flicker = (t, i) => {
 };
 
 /**
- * Ein Bild. size(i, h): Anteil der vollen Höhe der Flamme i in der Höhe h, wind: Stärke des Züngelns, grey: Sichtbarkeit der
- * grauen Form, body { tall, up, whip }: Streckung, Sprung und Ausschlag der Spitzen für beide Flammen zusammen.
+ * Ein Bild. size(i, h): Anteil der vollen Höhe der Flamme i in der Höhe h, width: Breite dazu, wind: Stärke des Züngelns,
+ * grey: Sichtbarkeit der grauen Form. burn: siehe paint(), kept(i): so weit war die Flamme schon vorher gefüllt.
  */
-function draw({ ctx, side, fills, still }, t, size, { wind, grey, burn, tall = 1, up = 0, whip = 0 }) {
+function draw({ ctx, side, fills, still }, t, size, { wind, grey, burn, kept, width = (i) => size(i, 0) ** 0.8 }) {
   ctx.clearRect(-MARGIN, -MARGIN, FIELD.x, FIELD.y);
-  ctx.save();
-  // Gestreckt wird sie schmaler, gestaucht breiter: die Masse bleibt gleich.
-  ctx.translate(50, FLOOR - up); ctx.scale(1 / Math.sqrt(tall), tall); ctx.translate(-50, -FLOOR);
-  const paths = FINE.map((shape, i) => {
-    const { lean, reach } = flicker(t, i);
-    return size(i, 0) <= 0 ? new Path2D() : new Path2D(outline(shape, (h) => size(i, h) * (1 + wind * reach(h)), (h) => wind * lean(h) + whip * h ** 2, size(i, 0) ** 0.8));
+  const paths = (part) => FINE.map((shape, i) => {
+    const { lean, reach } = flicker(t, i), share = part(i);
+    return size(i, 0) <= 0 || share <= 0 ? new Path2D() : new Path2D(outline(shape, (h) => share * size(i, h) * (1 + wind * reach(h)), (h) => wind * lean(h), width(i) * share ** 0.8));
   });
-  paint(ctx, burn ? paths : still, GREY, grey);
-  paint(ctx, paths, fills, 1, burn, side);
-  ctx.restore();
+  const full = paths(() => 1);
+  paint(ctx, burn ? full : still, GREY, grey);
+  const old = kept && paths(kept);
+  if (old) paint(ctx, old, fills, 1);
+  paint(ctx, full, fills, 1, burn, side);
+  if (old) { ctx.save(); ctx.clip(old[1]); ctx.fillStyle = fills.both; ctx.fill(old[0]); ctx.restore(); } // sonst verdeckt die kleine die Überschneidung
 }
 
 /** Ruft frame(Sekunden) für jedes Bild auf, bis es true liefert oder das Element verschwindet. */
@@ -166,8 +164,8 @@ export function grow(el, from, to) {
   });
 }
 
-/** Wert zur Zeit t aus Stützpunkten [Zeit, Wert, Verlauf dorthin]. "out" startet schlagartig, "in" kommt schnell an. */
-const EASE = { soft: smooth, out: (x) => 1 - (1 - x) ** 3, in: (x) => x * x };
+/** Wert zur Zeit t aus Stützpunkten [Zeit, Wert, Verlauf dorthin]. "out" startet schlagartig, "in" beschleunigt. */
+const EASE = { soft: smooth, out: (x) => 1 - (1 - x ** 1.35) ** 2.6, in: (x) => x ** 1.9 };
 function track(t, keys) {
   const i = keys.findIndex(([at]) => at > t);
   if (i < 0) return keys.at(-1)[1];
@@ -177,53 +175,45 @@ function track(t, keys) {
 }
 
 /**
- * Zwei Fassungen der Feier, Zeiten in Sekunden. tall: Streckung der Flamme (unter 1 geduckt), light: wann die kleine und die
- * große Flamme Feuer fangen, burn: wie lange die Farbe bis zur Spitze braucht, air: Sprung von bis, hit: wenn die Zahl anspringt.
+ * Ablauf der Feier in Sekunden. Erst füllt sich das fehlende Stück (FILL), dabei zieht sich die Flamme zusammen. Nach einem
+ * kurzen Halt lodert sie auf (GO), davon wird die Zahl hell und dreht sich weiter (ROLL). TALL ist die Streckung.
  */
-export const STYLES = {
-  calm: {
-    tall: [[0.5, 1], [0.86, 0.82], [0.96, 0.81], [1.26, 1.17, "out"], [1.62, 0.965], [1.95, 1.015], [2.25, 1]],
-    light: [0.84, 1.02], burn: 0.5, stretch: 0.05, jump: 0, air: [0, 0], hit: 1.2, wind: 0.85, glow: [0.95, 2], roll: [1.3, 2.9], leave: 4, end: 5.1,
-  },
-  lively: {
-    tall: [[0.42, 1], [0.6, 0.52], [0.78, 0.48], [0.88, 1.26, "out"], [1.06, 1], [1.27, 1.16, "in"], [1.35, 0.56, "out"], [1.47, 0.53], [1.63, 1.42, "out"], [1.84, 1.3], [2.06, 0.9], [2.28, 1.04], [2.5, 1]],
-    light: [0.58, 0.68], burn: 0.36, stretch: 0.05, jump: 44, air: [0.8, 1.29], hit: 1.29, wind: 1.2, glow: [1.25, 1.65], roll: [1.32, 2.7], leave: 3.9, end: 4.95,
-  },
-};
+const FILL = [0.55, 1.5], GO = 1.68, ROLL = [GO + 0.06, GO + 1.6], LEAVE = 4.3, END = 5.4;
+const TALL = [[0.95, 1], [1.52, 0.8], [GO, 0.77], [GO + 0.21, 1.38, "out"], [GO + 0.43, 1.27], [GO + 0.68, 0.94], [GO + 0.94, 1.03], [GO + 1.2, 1]];
+const GLOW = [[FILL[0], 0], [FILL[1], 0.28, "in"], [GO, 0.28], [GO + 0.22, 1, "out"], [GO + 1.5, 0.6]];
 
 /**
- * Wochenziel erreicht: die Flamme holt Schwung, entzündet sich, und mit ihrem Schwung dreht sich die Zahl weiter. Zum
- * Schluss wandert sie an ihren Platz in der Zusammenfassung (home). Ein Tipp springt dorthin.
+ * Wochenziel erreicht. level: Füllstand vor diesem Training, von dort geht es los. Zum Schluss wandert die Flamme an ihren
+ * Platz in der Zusammenfassung (home). Ein Tipp springt dorthin.
  */
-export function celebrate(party, home, style = STYLES.calm) {
+export function celebrate(party, home, level) {
   const hold = party.querySelector(".hold"), glow = party.querySelector(".glow"), title = party.querySelector("h2"), back = party.querySelector(".back");
-  const from = hold.getBoundingClientRect(), to = home.getBoundingClientRect(), scene = stage(from), digits = [...party.querySelectorAll(".turning")];
-  const { leave, end, light, air, hit } = style;
+  const from = hold.getBoundingClientRect(), to = home.getBoundingClientRect(), scene = stage(from), digits = [...party.querySelectorAll(".turning")], before = sizes(level);
   let skipped = 0, last = 0;
   hold.append(scene.canvas); home.style.visibility = "hidden";
-  party.addEventListener("click", () => { if (last < leave) skipped += leave - last; });
+  party.addEventListener("click", () => { if (last < LEAVE) skipped += LEAVE - last; });
   loop(party, (real) => {
-    const t = last = real + skipped, hop = style.jump ? between(t, ...air) : 0;
-    const moving = 1 - smooth(between(t, leave, end - 0.1)), shown = smooth(between(t, 0, 0.45)), quiet = 1 - smooth(between(t, leave - 0.1, leave + 0.4));
-    const away = smooth(between(t, leave, end - 0.2)), heat = smooth(between(t, ...style.glow));
-    draw(scene, t, (i, h) => 1 + style.stretch * h * kick(t - hit - 0.12 - 0.06 * i - 0.09 * h, 11, 4.2), {
-      wind: style.wind * smooth(between(t, light[0] + 0.1, hit + 0.4)) * moving, grey: 1 - smooth(between(t, light[1] + 0.4 * style.burn, light[1] + 0.9 * style.burn)),
-      burn: light.map((at) => BURNT * between(t, at, at + style.burn) ** 1.25),
-      tall: track(t, style.tall), up: style.jump * 4 * hop * (1 - hop), whip: 3 * kick(t - hit - 0.2, 8, 3.4),
+    const t = last = real + skipped, tall = track(t, TALL), filled = track(t, [[FILL[0], 0], [FILL[1], 1, "in"]]);
+    const moving = 1 - smooth(between(t, LEAVE, END - 0.1)), shown = smooth(between(t, 0, 0.45)), quiet = 1 - smooth(between(t, LEAVE - 0.1, LEAVE + 0.4)), away = smooth(between(t, LEAVE, END - 0.2));
+    // Die Spitzen hängen dem Boden nach, die kleine Flamme der großen. Gestreckt wird die Flamme schmaler, gestaucht breiter.
+    draw(scene, t, (i, h) => track(t - 0.042 * h - 0.04 * (1 - i), TALL), {
+      width: (i) => 1 / Math.sqrt(track(t - 0.04 * (1 - i), TALL)),
+      wind: moving * track(t, [[0.1, 0.3], [FILL[1], 0.45], [GO, 0.2], [GO + 0.3, 1.25], [GO + 1.4, 0.85]]),
+      grey: 1 - smooth(between(t, FILL[1] - 0.1, FILL[1] + 0.08)), kept: filled < 1 && ((i) => before[i]),
+      burn: before.map((size) => (size >= 1 ? BURNT : filled && mix(45 * size, BURNT, filled))),
     });
     hold.style.opacity = shown;
     hold.style.transform = `translate(${(to.left - from.left) * away}px, ${(to.top - from.top) * away}px) scale(${mix(1, to.width / from.width, away)})`;
-    const flash = style.jump ? 0.4 * kick(t - hit, 5, 3.2) : 0;
-    glow.style.opacity = clamp(heat * quiet * (0.82 + flash + 0.04 * Math.sin(5.1 * t) + 0.03 * Math.sin(8.3 * t)));
-    glow.style.transform = `scale(${0.6 + 0.4 * heat + 0.3 * flash})`;
-    title.style.opacity = shown * quiet * mix(0.32, 1, smooth(between(t, hit, hit + 0.22)));
-    title.style.transform = style.jump ? `translateY(${(8 * kick(t - hit, 14, 8)).toFixed(2)}px)` : "";
-    back.style.opacity = 1 - smooth(between(t, leave + 0.6, end));
+    glow.style.opacity = quiet * track(t, GLOW) * (1 + 0.04 * Math.sin(5.1 * t) + 0.03 * Math.sin(8.3 * t));
+    glow.style.transform = `scale(${track(t, [[FILL[0], 0.55], [GO, 0.65], [GO + 0.35, 1.08, "out"], [GO + 1.5, 0.95]])})`;
+    title.style.opacity = shown * quiet * mix(0.32, 1, smooth(between(t, GO, GO + 0.2)));
+    title.style.transform = `translateY(${(11 * (1 - tall) * quiet).toFixed(2)}px)`; // die Zahl federt mit der Flamme
+    back.style.opacity = 1 - smooth(between(t, LEAVE + 0.6, END));
     digits.forEach((digit, i) => {
-      const wait = 0.1 * (digits.length - 1 - i), x = between(t, style.roll[0] + wait, style.roll[1] + wait);
-      turn(digit, roll(x, style.jump ? 0.05 : 0.025));
+      const wait = 0.1 * (digits.length - 1 - i);
+      turn(digit, roll(between(t, ROLL[0] + wait, ROLL[1] + wait), 0.03));
     });
-    if (t < end) return false;
+    if (t < END) return false;
     home.style.visibility = ""; party.remove();
     return true;
   });

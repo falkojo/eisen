@@ -1,7 +1,7 @@
 // Navigation, Aktionen, Pausentimer.
 import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
-import { celebrate, grow, STYLES } from "./flame.js";
+import { celebrate, grow } from "./flame.js";
 import { exerciseHistory, setWeekGoal } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
@@ -74,7 +74,7 @@ function render() {
 /** Nach dem Beenden: die Feier, wenn das Wochenziel erreicht ist, sonst wächst die Flamme ein Stück. */
 function animateFlames() {
   const done = document.querySelector(".finished"), party = document.querySelector(".party"), flame = done?.querySelector(".fire");
-  if (party) celebrate(party, flame, STYLES[new URLSearchParams(location.search).get("feier")]);
+  if (party) celebrate(party, flame, Number(done.dataset.from));
   else if (flame) grow(flame, Number(done.dataset.from), Number(done.dataset.to));
 }
 
