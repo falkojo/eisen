@@ -47,25 +47,20 @@ const top = (title, back, action = "") => html`<header class="top">
 /* ---------- Start ---------- */
 
 /** Ein Satz, der den Stand der Woche zusammenfasst. */
-function headline(total, count, goal, streak) {
-  if (!total) return "Ready for your first workout?";
-  if (count >= goal) return "Weekly goal reached!";
-  if (count) return `${goal - count} more to your weekly goal`;
-  return streak > 1 ? `Make it ${streak + 1} weeks in a row` : "New week, fresh start";
-}
+const headline = (count, goal) => (count >= goal ? "Weekly goal reached!" : `${goal - count} more to your weekly goal`);
 
 /** days: { open: { "2026-12": true }, all: auch ältere Monate zeigen } */
 export function start(data, days) {
   const now = new Date(), week = stats.weekKey(now), done = stats.finished(data), streak = stats.weekStreak(data, now);
   const byDay = new Map(done.map((w) => [stats.dayKey(w.startedAt), w.id]));
-  const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
+  // Die wievielte Woche in Folge gerade läuft, auch wenn sie noch leer ist.
+  const number = streak + (done.some((w) => stats.weekKey(w.startedAt) === week) ? 0 : 1);
   const [y, m, d] = week.split("-").map(Number), starred = data.plans.filter((p) => !p.offHome);
   return html`<section class="body first home">
-      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
-      <div class="hero"><h2>${headline(done.length, count, data.settings.weekGoal, streak)}</h2>${streak > 1 && html`<p>${icon("flame")}${streak} weeks in a row</p>`}</div>
+      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><h1>Week ${number}${streak > 1 && icon("flame")}</h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
       <ol class="week" aria-label="This week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => {
-        const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
-        return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${number}, open calendar">${number}</button>`}<span>${name}</span></li>`;
+        const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), date = Number(key.slice(8));
+        return html`<li class="${id ? "done" : ""} ${today ? "today" : key > stats.dayKey(now) ? "later" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${date}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${date}, open calendar">${date}</button>`}<span>${name}</span></li>`;
       })}</ol>
       ${!starred.length && (data.plans.length ? html`<button class="btn primary wide" data-act="go" data-to="trainings">Choose workout</button>` : html`<button class="btn primary wide" data-act="newPlan">Create workout</button>`)}
       ${starred.length > 0 && html`<div class="plans">${starred.map((p) => startRow(data, p))}</div>`}
@@ -175,7 +170,7 @@ export function finishedSummary(data, w) {
   const done = stats.finished(data), number = done.indexOf(w) + 1, week = stats.weekKey(w.startedAt), moved = stats.volume(w.entries.flatMap(workSets));
   const count = done.filter((x) => stats.weekKey(x.startedAt) === week).length;
   return html`<section class="body first finished"><i class="medal">${icon("check")}</i>
-      <h1>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}</h1><p>${headline(number, count, data.settings.weekGoal)}</p>
+      <h1>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}</h1><p>${headline(count, data.settings.weekGoal)}</p>
       <dl><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
       <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>`;
 }
