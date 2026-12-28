@@ -8,6 +8,7 @@ const part = (v) =>
 export const html = (strings, ...values) => new Raw(strings.reduce((out, s, i) => out + (values[i - 1] === false && /aria-\w+="$/.test(out) ? "false" : part(values[i - 1])) + s));
 
 const ICONS = {
+  swap: "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4",
   bar: "M2 12h20M6 7v10M9 5v14M15 5v14M18 7v10", list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   chart: "M4 20V11M10 20V4M16 20v-6M21 20H3", gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
   check: "M5 12.5l4.5 4.5L19 7.5", plus: "M12 5v14M5 12h14", star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", more: "M5 12h.01M12 12h.01M19 12h.01",

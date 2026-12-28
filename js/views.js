@@ -23,13 +23,14 @@ export const restLabel = (w) => (w.restOff ? "Off" : restText(restNow(w)));
 
 /**
  * Das eine Menü für Übungen im Training und im Plan.
- * m: { title, steps: [[key, Name, Text, darf runter, darf rauf]], rest: Sekunden | null, wheel: Drehrad offen, back: zurück zum Menü des Trainings, link: { name, on } | null, goal: { on, steps } | null }
+ * m: { title, steps: [[key, Name, Text, darf runter, darf rauf]], rest: Sekunden | null, wheel: Drehrad offen, back: zurück zum Menü des Trainings, link: { name, on } | null, replace: lässt sich ersetzen, goal: { on, steps } | null }
  */
 export const itemMenu = (m) => html`<div class="head">${m.back && html`<button class="round back" data-act="workoutMenu" aria-label="Back">${icon("back")}</button>`}<h2>${m.title}</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
   <div class="lines">${m.steps.map(stepRow)}
     ${m.rest != null && html`<div><button class="row" data-act="menuRest" aria-expanded="${!!m.wheel}"><span><b>Rest</b></span><output id="m-rest">${restText(m.rest)}</output></button>${m.wheel && wheel("item", m.rest)}</div>`}
     ${m.goal && html`<div><label class="row"><span><b>Goal</b></span><input type="checkbox" class="switch" data-in="menuGoal" ${m.goal.on ? "checked" : ""}></label>${m.goal.on && m.goal.steps.map(stepRow)}</div>`}
     ${m.link && html`<label class="row"><span><b>Superset</b><small>with ${m.link.name}</small></span><input type="checkbox" class="switch" data-in="menuLink" ${m.link.on ? "checked" : ""}></label>`}
+    ${m.replace && html`<button class="row" data-act="menuReplace"><span><b>Replace</b></span>${icon("swap")}</button>`}
     <button class="row danger" data-act="menuRemove"><span><b>Remove</b></span>${icon("trash")}</button></div>`;
 
 /** Zeilen für das freiwillige Ziel eines Planeintrags. */
@@ -237,10 +238,10 @@ export const chips = (active, act) => html`<div class="chips"><button data-act="
   html`<button data-act="${act}" data-m="${k}" aria-pressed="${active === k}">${name}</button>`)}</div>`;
 
 /** Ohne Muskelfilter stehen die häufigsten Übungen oben, mit Filter ist die Liste alphabetisch. */
-export function exerciseRows(data, { q = "", muscle = "" }, row) {
+export function exerciseRows(data, { q = "", muscle = "", without = null }, row) {
   const words = q.toLowerCase().split(/[\s,()-]+/).filter((w) => w && !["auf", "am", "an", "mit", "der", "dem", "im", "on", "the", "with"].includes(w));
   const trends = stats.trends(data), times = (e) => (muscle ? 0 : trends.get(e.id)?.length ?? 0);
-  const list = allExercises(data).filter((e) => !e.archived && (!muscle || e.muscle === muscle) && words.every((w) => `${e.name} ${e.equipment} ${MUSCLES[e.muscle]} ${e.alias ?? ""}`.toLowerCase().includes(w)))
+  const list = allExercises(data).filter((e) => !e.archived && e.id !== without && (!muscle || e.muscle === muscle) && words.every((w) => `${e.name} ${e.equipment} ${MUSCLES[e.muscle]} ${e.alias ?? ""}`.toLowerCase().includes(w)))
     .sort((a, b) => times(b) - times(a) || a.name.localeCompare(b.name, "en"));
   if (!list.length) return html`<p class="empty">Nothing found</p>`;
   return html`<div class="lines">${list.map((e) => row(e, trends.get(e.id)))}</div>`;
