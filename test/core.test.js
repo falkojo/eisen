@@ -88,6 +88,17 @@ test("Durchschnittliche Dauer je Training", () => {
   assert.deepEqual([count, minutes, average], [2, 120, 60]);
 });
 
+test("Beginn und Ende von Hand ändern", () => {
+  const now = new Date(2026, 11, 28, 15, 50), at = (d, h, min) => new Date(2026, 11, d, h, min).toISOString();
+  const live = { startedAt: at(28, 15, 45), endedAt: null }, old = { startedAt: at(27, 18, 12), endedAt: at(27, 19, 29) }, late = { startedAt: at(27, 23, 30), endedAt: at(28, 0, 40) };
+  assert.ok(m.setTime(live, "startedAt", "15:10", now)); assert.equal(live.startedAt, at(28, 15, 10));
+  assert.ok(!m.setTime(live, "startedAt", "16:30", now)); assert.ok(!m.setTime(live, "startedAt", "", now)); assert.equal(live.startedAt, at(28, 15, 10));
+  assert.ok(m.setTime(old, "endedAt", "20:00", now)); assert.ok(m.setTime(old, "startedAt", "18:30", now)); assert.deepEqual(old, { startedAt: at(27, 18, 30), endedAt: at(27, 20, 0) });
+  assert.ok(!m.setTime(old, "endedAt", "18:00", now)); assert.ok(m.setTime(old, "endedAt", "00:15", now)); assert.equal(old.endedAt, at(28, 0, 15));
+  assert.ok(m.setTime(late, "endedAt", "23:50", now)); assert.equal(late.endedAt, at(27, 23, 50)); assert.ok(m.setTime(late, "endedAt", "01:00", now)); assert.equal(late.endedAt, at(28, 1, 0));
+  const night = { startedAt: at(28, 0, 10), endedAt: null }; assert.ok(m.setTime(night, "startedAt", "23:50", new Date(2026, 11, 28, 0, 20))); assert.equal(night.startedAt, at(27, 23, 50));
+});
+
 test("Eigene Übungen zählen mit", () => {
   const d = data(), e = m.newExercise({ name: "Meine", muscle: "waden" });
   d.customExercises.push(e);

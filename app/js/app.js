@@ -5,7 +5,7 @@ import { exerciseHistory } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSwipe } from "./swipe.js";
-import { ask, clock, closeSheet, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, parseNum, toast } from "./ui.js";
+import { ask, clock, closeSheet, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, minutes, parseNum, timeOfDay, toast } from "./ui.js";
 import * as views from "./views.js";
 import { initWheel, placeWheels } from "./wheel.js";
 
@@ -291,6 +291,14 @@ function dropActive() {
   toast("Workout deleted", { label: "Undo", run: () => { store.data.active ??= active; keepScroll(commit); tick(); } });
 }
 
+/** Schaltet die Pause für das ganze Training aus. Wieder an geht sie auch über das Timer-Symbol oben. */
+function stopRest() {
+  const { active } = store.data, rest = active?.rest, redraw = () => { keepScroll(commit); tick(); };
+  if (!rest) return;
+  active.restOff = true; delete active.rest; redraw();
+  toast("Timer off for this workout", { label: "Undo", run: () => { delete active.restOff; if (rest.endsAt > Date.now()) active.rest = rest; redraw(); } });
+}
+
 /** Löscht ein eigenes Training. Was damit trainiert wurde, bleibt. */
 function dropPlan(id) {
   const { plans } = store.data, i = plans.findIndex((p) => p.id === id), [plan] = plans.splice(i, 1);
@@ -474,19 +482,13 @@ const actions = {
   // Die laufende Pause unten: im Training öffnet sie das Drehrad, sonst führt der Link dorthin.
   restBar: () => { if (route.page === "training" && !store.data.active.work) actions.timer(); },
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total + +d, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
-  // Das Kreuz schaltet die Pause für das ganze Training aus, wieder an geht sie über das Timer-Symbol oben.
-  restStop: () => {
-    const { active } = store.data, { rest } = active, redraw = () => { keepScroll(commit); tick(); };
-    active.restOff = true; delete active.rest; redraw();
-    toast("Timer off for this workout", { label: "Undo", run: () => { delete active.restOff; if (rest.endsAt > Date.now()) active.rest = rest; redraw(); } });
-  },
 
   finish: async () => {
     const w = store.data.active, sets = w.entries.flatMap((x) => x.sets), done = sets.filter((s) => s.done), open = sets.length - done.length;
     if (!done.length) { toast("Check off at least one set first."); return; }
     if (open && !(await ask("Finish workout?", open === 1 ? "One set is still open and will not be saved." : `${open} sets are still open and will not be saved.`, "Finish"))) return;
     // Vergessen zu beenden: dann zählt der letzte Satz als Ende.
-    const last = Math.max(...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? last : Date.now();
+    const last = Math.max(...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? Math.max(last, Date.parse(w.startedAt)) : Date.now();
     const { rest, work, restSec, restOff, ...finished } = model.finishWorkout(w, new Date(end));
     store.data.workouts.push(finished); store.data.active = null; store.flush();
     navigator.storage?.persist?.().catch(() => {});
@@ -531,7 +533,7 @@ initSort((order) => {
   if ($("sheet").open) drawMenu();
 });
 
-initSwipe((item) => (item.id === "resume" ? dropActive() : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
+initSwipe((item) => (item.id === "resume" ? dropActive() : item.id === "rest-box" ? stopRest() : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
 
 /* ---------- Eingaben (data-in) ---------- */
 
@@ -575,6 +577,23 @@ const inputs = {
 document.addEventListener("input", (e) => { const fn = inputs[e.target.dataset?.in]; if (fn) { fn(e.target); store.saveSoon(); } });
 document.addEventListener("focusin", (e) => { if (e.target.matches?.(".set input")) setTimeout(() => e.target.select(), 0); });
 document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "set") finishTypedSet(e.target, e.relatedTarget); });
+
+/* Uhrzeiten: Das Drehrad des Handys meldet jede Zwischenstellung, deshalb wird nur der Text erneuert und das Feld bleibt stehen. */
+const timed = (el) => (store.data.active?.id === el.dataset.id ? store.data.active : workoutById(el.dataset.id));
+document.addEventListener("change", ({ target: el }) => {
+  const key = el.dataset?.time, w = key && timed(el);
+  if (!w || !model.setTime(w, key, el.value)) return;
+  store.flush(); tick();
+  el.previousElementSibling.textContent = timeOfDay(w[key]);
+  if ($("duration")) $("duration").textContent = minutes(w);
+});
+document.addEventListener("focusout", ({ target: el }) => {
+  const key = el.dataset?.time, w = key && timed(el);
+  if (!w || el.value === timeOfDay(w[key])) return;
+  el.value = timeOfDay(w[key]); toast(key === "startedAt" ? "This start time does not fit." : "This end time does not fit.");
+});
+// Am Computer öffnet erst ein eigener Aufruf die Auswahl, am Handy der Tipp selbst.
+document.addEventListener("click", ({ target: el }) => { if (el.dataset?.time && matchMedia("(hover: hover)").matches) try { el.showPicker(); } catch { /* Eintippen geht trotzdem */ } });
 
 /* ---------- Start ---------- */
 
