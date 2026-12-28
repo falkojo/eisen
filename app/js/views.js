@@ -356,12 +356,12 @@ export function statistics(data, state) {
 function overallStats(data, now) {
   const all = stats.overall(data, now), exercise = exerciseMap(data).get(all.exerciseId);
   const rows = [
-    ["Average duration", `${fmt(all.average, 0)} min`], ["Workouts a week", fmt(all.perWeek, 1)], ["Sets a workout", fmt(all.sets / all.count, 0)],
+    ["Workouts a week", fmt(all.perWeek, 1)], ["Sets a workout", fmt(all.sets / all.count, 0)],
     ["Longest streak", plural(all.streak, "week", "weeks")], ["Favourite day", dateText(new Date(2026, 1, 1 + all.day), { weekday: "long" })], exercise && ["Favourite exercise", exercise.name],
   ].filter(Boolean);
-  return html`<dl class="figures all">${[["Workouts", fmt(all.count)], ["Hours", fmt(all.minutes / 60, 0)], ["Lifted", html`${fmt(all.volume, 0)}<small> kg</small>`]].map(([k, n]) => html`<div><dt>${k}</dt><dd>${n}</dd></div>`)}</dl>
-    <div class="lines facts">${rows.map(([k, n]) => html`<div class="row"><span>${k}</span><b>${n}</b></div>`)}</div>
-    <h2>Sets per muscle a week</h2>${muscleBars(perWeek(all.muscles, stats.weeksIn(data, [new Date(0), now], now)), true)}`;
+  return html`<dl class="totals">${Object.entries(TILES).map(([k, [title, unit, text]]) => html`<div><dt>${title}</dt><dd>${text(all[k])}${unit && html`<small>${unit}</small>`}</dd></div>`)}</dl>
+    <div class="box facts">${rows.map(([k, n]) => html`<div class="row"><span>${k}</span><b>${n}</b></div>`)}</div>
+    <div class="box"><h2>Sets per muscle a week</h2>${muscleBars(perWeek(all.muscles, stats.weeksIn(data, [new Date(0), now], now)), true)}</div>`;
 }
 
 /* ---------- Plan aus mehreren eigenen Trainings ---------- */
