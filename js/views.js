@@ -63,10 +63,10 @@ export function start(data, days) {
       <div class="hero"><h2>${headline(done.length, count, data.settings.weekGoal, streak)}</h2>${streak > 1 && html`<p>${icon("flame")}${streak} weeks in a row</p>`}</div>
       <ol class="week" aria-label="This week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => {
         const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
-        return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<b>${number}</b>`}<span>${name}</span></li>`;
+        return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${number}, open calendar">${number}</button>`}<span>${name}</span></li>`;
       })}</ol>
       ${!starred.length && html`<button class="btn primary wide" data-act="go" data-to="trainings">${data.plans.length ? "Choose workout" : "Create workout"}</button>`}
-      <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Empty workout</b></span></button></div></div>
+      <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Freestyle</b></span></button></div></div>
       ${done.length > 0 && weekCard(data, now)}
       ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
     </section>`;
