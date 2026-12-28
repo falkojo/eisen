@@ -252,3 +252,8 @@ test("Übung ersetzen übernimmt die Einstellungen, erledigte Sätze bleiben bei
   assert.deepEqual([fresh.exerciseId, fresh.sets, fresh.restSec, fresh.group, fresh.repsMin], [O, Array.from({ length: 3 }, m.emptySet), 150, "g", 6]);
   assert.equal(entry.sets.length, 6);
 });
+
+test("Stufen der Flamme", async () => {
+  const { stageOf } = await import("../app/js/flame.js");
+  assert.deepEqual([0, 1, 3, 4, 9, 10, 24, 25, 51, 52, 200].map(stageOf), [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+});
