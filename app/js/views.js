@@ -1,8 +1,7 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
-import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restOf, suggestion, workSets } from "./model.js";
+import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, suggestion, workSets } from "./model.js";
 import * as stats from "./stats.js";
-import { TEMPLATES } from "./templates.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
 
@@ -19,6 +18,8 @@ const targetText = (item, ex) => [item.repsMin ? `${item.sets} × ${goal(item, e
 
 const stepRow = ([key, name, text, less, more]) => html`<div class="row"><span><b>${name}</b></span><div class="stepper"><button class="round" data-act="menuStep" data-key="${key}" data-d="-1" aria-label="Decrease ${name}" ${less ? "" : "disabled"}>−</button><output id="m-${key}">${text}</output><button class="round" data-act="menuStep" data-key="${key}" data-d="1" aria-label="Increase ${name}" ${more ? "" : "disabled"}>+</button></div></div>`;
 export const restText = (sec) => (sec ? clock(sec) : "No rest");
+/** Text auf dem Pausenknopf des laufenden Trainings. */
+export const restLabel = (w) => (w.restOff ? "Off" : restText(restNow(w)));
 
 /**
  * Das eine Menü für Übungen im Training und im Plan.
@@ -65,7 +66,7 @@ export function start(data, days) {
         const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
         return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${number}, open calendar">${number}</button>`}<span>${name}</span></li>`;
       })}</ol>
-      ${!starred.length && html`<button class="btn primary wide" data-act="go" data-to="trainings">${data.plans.length ? "Choose workout" : "Create workout"}</button>`}
+      ${!starred.length && (data.plans.length ? html`<button class="btn primary wide" data-act="go" data-to="trainings">Choose workout</button>` : html`<button class="btn primary wide" data-act="newPlan">Create workout</button>`)}
       <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Start</b></span></button></div></div>
       ${done.length > 0 && weekCard(data, now)}
       ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
@@ -105,8 +106,8 @@ export function calendar(data, back) {
 const areaHead = (page, act, label) => html`<div class="head big"><nav class="area">${[["trainings", "Workouts"], ["uebungen", "Exercises"]].map(([to, name]) => html`<a href="#${to}" ${to === page ? 'aria-current="page"' : ""}>${name}</a>`)}</nav><button class="round solid" data-act="${act}" aria-label="${label}">${icon("plus")}</button></div>`;
 
 export const trainings = (data) => html`<section class="body first">${areaHead("trainings", "newPlan", "New workout")}
-  ${data.plans.length > 0 && html`<div class="lines">${data.plans.map((p) => html`<div class="with-star"><button class="row" data-act="go" data-to="plan-${p.id}"><span><b>${p.name}</b><small>${plural(p.items.length, "exercise", "exercises")}</small></span></button><button class="star" data-act="star" data-id="${p.id}" aria-pressed="${!p.offHome}" aria-label="Show ${p.name} on Home">${icon("star")}</button></div>`)}</div>`}
-  <h2>Suggestions</h2><div class="lines">${TEMPLATES.map((t) => html`<button class="row" data-act="templateInfo" data-id="${t.id}"><span><b>${t.name}</b><small>${t.hint}</small></span>${icon("next")}</button>`)}</div>
+  ${data.plans.length > 0 && html`<div class="lines">${data.plans.map((p) => html`<div class="with-star" data-id="${p.id}"><i class="bin">${icon("trash")}</i><button class="row" data-act="go" data-to="plan-${p.id}"><span><b>${p.name}</b><small>${plural(p.items.length, "exercise", "exercises")}</small></span>${icon("next")}</button><button class="star" data-act="star" data-id="${p.id}" aria-pressed="${!p.offHome}" aria-label="Show ${p.name} on Home">${icon("star")}</button></div>`)}</div>`}
+  ${!data.plans.length && html`<p class="empty">No workouts yet</p>`}
 </section>`;
 
 /** Eigenes Training mit Startknopf. */
@@ -114,13 +115,6 @@ const startRow = (data, p) => {
   const last = stats.finished(data).findLast((w) => w.planId === p.id);
   return html`<div class="plan"><button class="go" data-act="startPlan" data-id="${p.id}" aria-label="Start ${p.name}"><i>${icon("play")}</i><span><b>${p.name}</b><small>${last ? ago(last.startedAt) : plural(p.items.length, "exercise", "exercises")}</small></span></button></div>`;
 };
-
-export function templateInfo(data, t) {
-  const known = exerciseMap(data);
-  return html`<h2>${t.name}</h2><p>${t.hint}</p>
-    ${t.plans.map(([name, items]) => html`<h3>${name}</h3><ul class="preview">${items.map(([id, sets, from, to]) => html`<li><span>${exerciseName(known, id)}</span><small>${sets} × ${from} to ${to}</small></li>`)}</ul>`)}
-    <div class="stack stick"><button class="btn primary" data-act="template" data-id="${t.id}">Add</button></div>`;
-}
 
 /* ---------- Training ---------- */
 
@@ -147,13 +141,14 @@ export function workout(data, w, editing) {
   const known = exerciseMap(data), sets = w.entries.flatMap((e) => e.sets), done = sets.filter((s) => s.done).length;
   return html`<header class="top live"><button class="round" data-act="go" data-to="${editing ? `verlauf-${w.id}` : "start"}" aria-label="Back">${icon("back")}</button>
       <div><h1>${w.name}</h1>${editing ? html`<span>${dateText(w.startedAt)}</span>` : html`<span><span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span></span>`}</div>
-      ${!editing && w.entries.length > 0 && html`<button class="rest-pill" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon("timer")}<span id="rest-now">${restText(restOf(w.entries, currentEntry(w)))}</span></button>`}
+      ${!editing && html`<button class="rest-pill ${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon("timer")}<span id="rest-now">${restLabel(w)}</span></button>`}
       <button class="round" data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button>
       <button class="btn primary" data-act="${editing ? "editDone" : "finish"}">${editing ? "Done" : "Finish"}</button>
       <i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i></header>
     <section class="body">${!w.entries.length && html`<p class="empty">No exercises yet</p>`}
       ${w.entries.map((entry, e) => entryCard(data, known, w, entry, e, editing))}
-      <button class="btn wide" data-act="pickForWorkout">Add exercises</button></section>`;
+      <button class="btn wide" data-act="pickForWorkout">Add exercises</button>
+      ${!editing && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}</section>`;
 }
 
 const RECORD = { topWeight: "Heaviest weight", topReps: "Most reps", topSeconds: "Longest time" };
@@ -215,8 +210,9 @@ export function workoutMenu(data, w, live) {
 /** Das Drehrad hinter der Pausenzeit, für die Übung, die gerade dran ist. */
 export function restSheet(data, w) {
   const now = currentEntry(w);
-  return html`<div class="head"><div><h2>Rest</h2><p class="muted">${exerciseName(exerciseMap(data), now.exerciseId)}</p></div><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
-    ${wheel("now", restOf(w.entries, now))}`;
+  return html`<div class="head"><div><h2>Rest</h2>${now && html`<p class="muted">${exerciseName(exerciseMap(data), now.exerciseId)}</p>`}</div><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
+    <label class="row"><span><b>Timer</b><small>For this workout</small></span><input type="checkbox" class="switch" data-in="restOn" ${w.restOff ? "" : "checked"}></label>
+    ${!w.restOff && wheel("now", restNow(w))}`;
 }
 
 export function plan(data, p, back) {
@@ -225,7 +221,7 @@ export function plan(data, p, back) {
     <section class="body"><label class="field">Name<input id="plan-name" data-in="planName" value="${p.name}" maxlength="40" autocomplete="off"></label>
       ${p.items.length > 0 && sorter(p.items, known, (item, i) => html`<button class="row" data-act="planMenu" data-i="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${targetText(item, known.get(item.exerciseId))}</small></span></button>`)}
       <button class="btn wide" data-act="pickForPlan">Add exercises</button>
-      ${p.items.length > 0 && html`<button class="btn primary wide" data-act="startPlan" data-id="${p.id}">Start workout</button>`}
+      ${p.items.length > 0 && html`<div class="pair"><button class="btn" data-act="startPlan" data-id="${p.id}">Start workout</button><button class="btn primary" data-act="savePlan">Save</button></div>`}
       <button class="link quiet center" data-act="deletePlan" data-id="${p.id}">Delete workout</button></section>`;
 }
 
@@ -318,7 +314,7 @@ export function settings(data, persistent) {
   const stepper = (key, label, unit, step, min, max) => html`<div class="row"><span><b>${label}</b></span><div class="stepper"><button class="round" data-act="step" data-key="${key}" data-d="${-step}" data-min="${min}" data-max="${max}" aria-label="Decrease ${label}">−</button><output>${fmt(s[key])}${unit}</output><button class="round" data-act="step" data-key="${key}" data-d="${step}" data-min="${min}" data-max="${max}" aria-label="Increase ${label}">+</button></div></div>`;
   return html`${top("Settings", "start")}<section class="body">
     <div class="lines">${stepper("weekGoal", "Workouts per week", "", 1, 1, 7)}
-      <label class="row"><span><b>Rest starts automatically</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
+      <label class="row"><span><b>Timer starts automatically</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
       <label class="row"><span><b>Sound when rest ends</b></span><input type="checkbox" class="switch" id="sound" data-in="toggle" data-key="sound" ${s.sound ? "checked" : ""}></label>
       <div class="colors"><b>Colour</b><div>${Object.entries(COLORS).map(([k, name]) => html`<button data-act="color" data-color="${k}" aria-pressed="${k === s.color}" aria-label="${name}">${icon("check")}</button>`)}</div></div></div>
     <h2 class="only-real">Backup</h2>${s.lastBackup && html`<p class="muted only-real">Last saved: ${ago(s.lastBackup)}</p>`}

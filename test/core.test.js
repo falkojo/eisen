@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { TEMPLATES } from "../app/js/templates.js";
+import { demoData, PLANS } from "../app/js/demo.js";
 import { stamped } from "../tools/release.js";
 import { EQUIPMENT, EXERCISES, MUSCLES } from "../app/js/exercises.js";
 import * as m from "../app/js/model.js";
@@ -184,10 +184,10 @@ test("Backup: hin und zurück gleich, fremde Dateien abgelehnt, Kaputtes bereini
   assert.deepEqual([dirty.plans.length, dirty.plans[0].items.length, dirty.workouts.length, dirty.customExercises.length, dirty.settings.weekGoal], [1, 0, 0, 0, 3]);
 });
 
-test("Vorlagen nutzen nur bekannte Übungen", () => {
+test("Beispieltrainings nutzen nur bekannte Übungen", () => {
   const ids = new Set(EXERCISES.map((e) => e.id));
-  for (const t of TEMPLATES) for (const [, items] of t.plans) for (const [id] of items) assert.ok(ids.has(id), id);
-  assert.deepEqual(TEMPLATES.map((t) => t.plans.length), [3, 4, 2]);
+  for (const [, items] of PLANS) for (const [id] of items) assert.ok(ids.has(id), id);
+  assert.equal(demoData().plans.length, 3);
 });
 
 test("Service Worker ist aktuell (sonst: npm run release)", () => {
