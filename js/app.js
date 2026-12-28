@@ -12,7 +12,7 @@ import { initWheel, placeWheels } from "./wheel.js";
 const $ = (id) => document.getElementById(id);
 const filter = { q: "", muscle: "" }, statState = { kind: "week", offset: 0, metric: null }, days = { open: {}, all: false };
 const DEMO = document.documentElement.dataset.demo !== undefined;
-let calendarBack = 0, picker = null, metric = null, freshId = null, route = {}, trail = [];
+let calendarBack = 0, picker = null, metric = null, freshId = null, celebrate = false, route = {}, trail = [];
 
 /* ---------- Navigation ---------- */
 
@@ -30,7 +30,12 @@ function content() {
   const { data } = store, { page, id } = route;
   if (page === "training" && data.active) return views.workout(data, data.active, false);
   if (page === "bearbeiten" && workoutById(id)) return views.workout(data, workoutById(id), true);
-  if (page === "verlauf" && workoutById(id)) return id === freshId ? views.finishedSummary(data, workoutById(id)) : views.history(data, workoutById(id), trail.at(-2) ?? "start");
+  if (page === "verlauf" && id === freshId && workoutById(id)) {
+    const party = celebrate;
+    celebrate = false; // nur beim ersten Zeichnen
+    return views.finishedSummary(data, workoutById(id), party);
+  }
+  if (page === "verlauf" && workoutById(id)) return views.history(data, workoutById(id), trail.at(-2) ?? "start");
   if (page === "plan" && planById(id)) return views.plan(data, planById(id), "trainings");
   if (page === "plan" && !id && data.plans.length) return views.combined(data);
   if (page === "trainings") return views.trainings(data);
@@ -476,7 +481,7 @@ const actions = {
   statPage: ({ d }) => { statState.offset = Math.max(0, statState.offset + +d); keepScroll(render); },
   foldMonth: ({ m }) => { days.open[m] = !days.open[m]; keepScroll(render); },
   allMonths: () => { days.all = true; keepScroll(render); },
-  streak: () => openSheet(views.streakSheet(store.data)),
+  endParty: () => document.querySelector(".party").remove(),
   calendar: () => { calendarBack = 0; openSheet(views.calendar(store.data, 0)); },
   calendarPage: ({ d }) => { calendarBack = Math.max(0, calendarBack + +d); $("sheet").innerHTML = views.calendar(store.data, calendarBack); },
 
@@ -524,9 +529,10 @@ const actions = {
     // Vergessen zu beenden: dann zählt der letzte Satz als Ende.
     const last = Math.max(...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? Math.max(last, Date.parse(w.startedAt)) : Date.now();
     const { rest, work, restSec, restOff, ...finished } = model.finishWorkout(w, new Date(end));
+    finished.goal = store.data.settings.weekGoal;
     store.data.workouts.push(finished); store.data.active = null; store.flush();
     navigator.storage?.persist?.().catch(() => {});
-    freshId = finished.id; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
+    freshId = finished.id; celebrate = true; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
   },
   discard: async () => {
     if (!(await ask("Delete workout?", "All sets of this workout will be lost.", "Delete", true))) return;
