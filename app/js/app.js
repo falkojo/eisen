@@ -638,10 +638,26 @@ let width = innerWidth;
 addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; if ($("chart")) drawChart(); } });
 setInterval(tick, 250);
 navigate();
-if ("serviceWorker" in navigator && !DEMO) {
-  // Kommt direkt nach dem Öffnen eine neue Version an, zeigt die App sie sofort. Später erst beim nächsten Öffnen, um nicht zu stören.
-  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (performance.now() < 15000 && !$("sheet").open && !document.activeElement?.matches("input, select")) { store.flush(); location.reload(); }
-  });
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ---------- Neue Versionen ---------- */
+
+// Kommt kurz nach dem Öffnen oder Zurückkehren eine neue Version an, zeigt die App sie sofort. Sonst beim nächsten Mal, um nicht zu stören.
+let shownAt = performance.now(), resumed = false, outdated = false;
+function refresh() {
+  const busy = $("sheet").open || document.activeElement?.matches("input, select, textarea") || (resumed && store.data.active);
+  if (outdated && !busy && performance.now() - shownAt < 15000) { store.flush(); location.reload(); }
 }
+// In eingebetteten Seiten ohne Speicher wirft schon der Zugriff auf navigator.serviceWorker.
+try {
+  const workers = navigator.serviceWorker;
+  if (workers.controller) workers.addEventListener("controllerchange", () => { outdated = true; refresh(); });
+  workers.register(new URL("../sw.js", import.meta.url)).then((registration) => {
+    registration.update().catch(() => {}); // sonst fragen manche Browser erst Sekunden später nach
+    // Vom Home-Bildschirm aus läuft die App oft tagelang weiter, ohne neu zu laden.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      shownAt = performance.now(); resumed = true; refresh();
+      registration.update().catch(() => {});
+    });
+  }).catch(() => {});
+} catch { /* läuft auch ohne */ }
