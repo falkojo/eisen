@@ -1,7 +1,8 @@
 // Navigation, Aktionen, Pausentimer.
 import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
-import { celebrate, grow } from "./flame.js";
+import { grow } from "./flame.js";
+import { celebrate } from "./party.js";
 import { exerciseHistory, setWeekGoal } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";

@@ -170,8 +170,8 @@ const rollingNumber = (from, to) => {
   const next = String(to), last = String(from).padStart(next.length, " ");
   return html`<span class="counter" aria-label="${to}">${[...next].map((digit, i) => (digit === last[i] ? html`<i>${digit}</i>` : html`<i class="turning" ${last[i] === " " ? "data-new=1" : ""}><b>${last[i]}</b><b>${digit}</b></i>`))}</span>`;
 };
-/** Wochenziel erreicht: einmal über den ganzen Bildschirm. Den Ablauf steuert celebrate() in flame.js. */
-const celebration = (number) => html`<div class="party"><div class="back"></div><div class="glow"></div><div class="hold"></div><h2>Week ${rollingNumber(number - 1, number)}</h2></div>`;
+/** Wochenziel erreicht: einmal über den ganzen Bildschirm. Den Ablauf steuert celebrate() in party.js. */
+const celebration = (number, week) => html`<div class="party"><div class="back"></div><div class="hold"></div><h2>Week ${rollingNumber(number - 1, number)}</h2>${week}</div>`;
 
 /** Direkt nach dem Beenden: das Wichtigste auf einen Blick. Die Flamme füllt sich mit jedem Training bis zum Wochenziel. */
 export function finishedSummary(data, w, party) {
@@ -181,7 +181,7 @@ export function finishedSummary(data, w, party) {
       <h1>${reached ? "Weekly goal reached" : `${count} of ${goal} this week`}</h1><p>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}</p>
       ${weekRow(done, w.startedAt, "inert")}
       <dl><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
-      <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>${party && count === goal && celebration(week)}`;
+      <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>${party && count === goal && celebration(week, weekRow(done, w.startedAt, "inert"))}`;
 }
 
 export function history(data, w, back) {
