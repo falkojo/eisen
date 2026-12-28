@@ -224,7 +224,7 @@ export function plan(data, p, back) {
       ${p.items.length > 0 && sorter(p.items, known, (item, i) => html`<button class="row" data-act="planMenu" data-i="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${targetText(item, known.get(item.exerciseId))}</small></span></button>`)}
       <button class="btn wide" data-act="pickForPlan">Add exercises</button>
       ${p.items.length > 0 && html`<div class="pair"><button class="btn" data-act="startPlan" data-id="${p.id}">Start workout</button><button class="btn primary" data-act="savePlan">Save</button></div>`}
-      ${Object.keys(muscles).length > 0 && html`<h2>Muscles</h2>${muscleBars(muscles)}`}
+      ${Object.keys(muscles).length > 0 && muscleBox("Muscles", muscles)}
       <button class="link quiet center" data-act="deletePlan" data-id="${p.id}">Delete workout</button></section>`;
 }
 
@@ -291,6 +291,8 @@ const muscleBars = (muscles, all = false) => {
   const rows = Object.entries(MUSCLES).filter(([k]) => k !== "cardio" && (all || muscles[k])).map(([k, name]) => [name, muscles[k] ?? 0]).sort((a, b) => b[1] - a[1]), most = rows[0]?.[1] || 1;
   return html`<div class="bars">${rows.map(([name, n]) => html`<div class="${n ? "" : "none"}"><span>${name}</span><div><i style="width:${(n / most) * 100}%"></i></div><b>${fmt(n, 1)}</b></div>`)}</div>`;
 };
+/** Dieselben Balken im Kasten mit Überschrift. */
+const muscleBox = (title, muscles, all) => html`<div class="box"><h2>${title}</h2>${muscleBars(muscles, all)}</div>`;
 const perWeek = (muscles, weeks) => Object.fromEntries(Object.entries(muscles).map(([k, n]) => [k, n / weeks]));
 
 /** "+2", "−12 min" oder "=" gegenüber dem Zeitraum davor. */
@@ -327,22 +329,22 @@ export function statistics(data, state) {
   return html`${top("Stats", "start")}<section class="body">${segments}
     ${pager("statPage", name, offset === 0, range[0], done)}
     <div class="tiles">${Object.entries(TILES).map(([k, [title, unit, text]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><span><small>${title}</small>${compared && (k !== "average" || (sum.count > 0 && then.count > 0)) && html`<em class="${sum[k] > then[k] ? "up" : ""}">${change(sum[k], then[k], text)}</em>`}</span><b>${text(sum[k])}${unit && html`<small>${unit}</small>`}</b></button>`)}</div>
-    ${compared && html`<p class="versus">${offset ? `Compared with ${earlierName.replace("Last", "last")}` : `Compared with this time last ${kind}`}</p>`}
+    <div class="box">${compared && html`<p class="versus">${offset ? `Compared with ${earlierName.replace("Last", "last")}` : `Compared with this time last ${kind}`}</p>`}
     <div class="parts" role="img" aria-label="${TILES[metric][0]}, ${bars.map((b) => `${partLabel(kind, b.part)} ${show(b.value)}`).join(", ")}">${Array.from({ length: Math.max(bars.length, old.length) }, (_, i) => html`<div class="${bars[i] && now >= bars[i].part[0] && now < bars[i].part[1] ? "now" : ""}"><b>${label(bars[i]?.value)}</b><span>${compared && html`<i class="old" style="height:${((old[i]?.value ?? 0) / most) * 100}%"></i>`}<i style="height:${((bars[i]?.value ?? 0) / most) * 100}%"></i></span><small>${partLabel(kind, (bars[i] ?? old[i]).part)}</small></div>`)}</div>
-    ${compared && html`<div class="legend"><span><i></i>${name.replace(/ \d+$/, "")}</span><span><i class="old"></i>${earlierName.replace(/ \d+$/, "")}</span></div>`}
-    ${sum.count > 0 && html`<h2>Sets per muscle${kind !== "week" && " a week"}</h2>${muscleBars(kind === "week" ? sum.muscles : perWeek(sum.muscles, stats.weeksIn(data, range, now)), true)}`}</section>`;
+    ${compared && html`<div class="legend"><span><i></i>${name.replace(/ \d+$/, "")}</span><span><i class="old"></i>${earlierName.replace(/ \d+$/, "")}</span></div>`}</div>
+    ${sum.count > 0 && muscleBox(kind === "week" ? "Sets per muscle" : "Sets per muscle a week", kind === "week" ? sum.muscles : perWeek(sum.muscles, stats.weeksIn(data, range, now)), true)}</section>`;
 }
 
 /** Allgemeine Zahlen über alle Trainings. */
 function overallStats(data, now) {
   const all = stats.overall(data, now), exercise = exerciseMap(data).get(all.exerciseId);
   const rows = [
-    ["Average duration", `${fmt(all.average, 0)} min`], ["Workouts a week", fmt(all.perWeek, 1)], ["Sets a workout", fmt(all.sets / all.count, 0)],
+    ["Workouts a week", fmt(all.perWeek, 1)], ["Sets a workout", fmt(all.sets / all.count, 0)],
     ["Longest streak", plural(all.streak, "week", "weeks")], ["Favourite day", dateText(new Date(2026, 1, 1 + all.day), { weekday: "long" })], exercise && ["Favourite exercise", exercise.name],
   ].filter(Boolean);
-  return html`<dl class="figures all">${[["Workouts", fmt(all.count)], ["Hours", fmt(all.minutes / 60, 0)], ["Lifted", html`${fmt(all.volume, 0)}<small> kg</small>`]].map(([k, n]) => html`<div><dt>${k}</dt><dd>${n}</dd></div>`)}</dl>
-    <div class="lines facts">${rows.map(([k, n]) => html`<div class="row"><span>${k}</span><b>${n}</b></div>`)}</div>
-    <h2>Sets per muscle a week</h2>${muscleBars(perWeek(all.muscles, stats.weeksIn(data, [new Date(0), now], now)), true)}`;
+  return html`<dl class="tiles">${Object.entries(TILES).map(([k, [title, unit, text]]) => html`<div><dt>${title}</dt><dd>${text(all[k])}${unit && html`<small>${unit}</small>`}</dd></div>`)}</dl>
+    <div class="box facts">${rows.map(([k, n]) => html`<div class="row"><span>${k}</span><b>${n}</b></div>`)}</div>
+    ${muscleBox("Sets per muscle a week", perWeek(all.muscles, stats.weeksIn(data, [new Date(0), now], now)), true)}`;
 }
 
 /* ---------- Plan aus mehreren eigenen Trainings ---------- */
@@ -360,7 +362,7 @@ export function combined(data) {
     <div class="lines">${data.plans.map((p) => html`<button class="row" data-act="togglePlan" data-id="${p.id}" aria-pressed="${chosen.includes(p)}"><span><b>${p.name}</b></span><i class="mark">${chosen.includes(p) && icon("check")}</i></button>`)}</div>
     ${chosen.length > 0 && html`<h2>${missing.length ? "Missing" : "All muscles covered"}</h2>
     ${missing.length > 0 && html`<div class="wrap missing">${missing.map((m) => html`<button data-act="showMuscle" data-m="${m}">${MUSCLES[m]}</button>`)}</div>`}
-    ${missing.length < TOTAL_MUSCLES && html`<h2>Sets per muscle</h2>${muscleBars(muscles)}`}`}</section>`;
+    ${missing.length < TOTAL_MUSCLES && muscleBox("Sets per muscle", muscles)}`}</section>`;
 }
 
 /* ---------- Einstellungen ---------- */
