@@ -1,6 +1,5 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
-import { STAGES, flame, stageOf } from "./flame.js";
 import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, suggestion, workSets } from "./model.js";
 import * as stats from "./stats.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
@@ -52,30 +51,21 @@ function weekRow(done, date, attributes = "") {
   const byDay = new Map(done.map((w) => [stats.dayKey(w.startedAt), w.id])), [y, m, d] = stats.weekKey(date).split("-").map(Number), now = stats.dayKey(new Date());
   return html`<ol class="week" aria-label="This week" ${attributes}>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => {
     const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), number = Number(key.slice(8));
-    return html`<li class="${id ? "done" : ""} ${key === now ? "today" : key > now ? "later" : ""} ${key === stats.dayKey(date) ? "chosen" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${number}, open calendar">${number}</button>`}<span>${name}</span></li>`;
+    return html`<li class="${id ? "done" : ""} ${key === now ? "today" : key > now ? "later" : ""}"">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${number}, open calendar">${number}</button>`}<span>${name}</span></li>`;
   })}</ol>`;
 }
 
-/** Stand der Serie: weeks in Folge, lit: diese Woche schon trainiert, number: die wievielte Woche gerade läuft. */
-function streakNow(data, now = new Date()) {
-  const weeks = stats.weekStreak(data, now), lit = stats.finished(data).some((w) => stats.weekKey(w.startedAt) === stats.weekKey(now));
-  return { weeks, lit, number: weeks + (lit ? 0 : 1) };
-}
-export const inARow = (n) => `${plural(n, "week", "weeks")} in a row`;
-
-/** Blatt hinter der Flamme: die Serie und alle Stufen, erreichte in Farbe. */
-export function streakSheet(data) {
-  const { weeks, lit, number } = streakNow(data), next = STAGES.find((n) => n > number);
-  return html`<div class="streak">${flame(stageOf(number), lit)}<h2>${inARow(weeks)}</h2>
-    <ol>${STAGES.map((n, i) => html`<li class="${n <= number ? "" : "locked"}">${flame(i, weeks >= n)}<b>${n}</b></li>`)}</ol>
-    ${next && html`<p>${plural(next - weeks, "week", "weeks")} to the next flame</p>`}</div>`;
-}
+/** Graue Flamme, die sich von unten mit Farbe füllt. level: 0 bis 1, from: Stand davor für die Animation. */
+const fire = (level, from = level) => {
+  const cut = (n) => (n >= 1 ? 0 : n <= 0 ? 100 : Math.round(88 - 76 * n)); // die Flamme lässt im Zeichen oben und unten etwas Rand
+  return html`<span class="fire" aria-hidden="true" style="--cut:${cut(level)}%;--from:${cut(from)}%"><i>🔥</i><i>🔥</i></span>`;
+};
 
 /** days: { open: { "2026-12": true }, all: auch ältere Monate zeigen } */
 export function start(data, days) {
-  const now = new Date(), done = stats.finished(data), { lit, number } = streakNow(data, now), starred = data.plans.filter((p) => !p.offHome);
+  const now = new Date(), done = stats.finished(data), { number, count, goal } = stats.weekLevel(data, now), starred = data.plans.filter((p) => !p.offHome);
   return html`<section class="body first home">
-      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><h1>Week ${number}<button data-act="streak" aria-label="Streak">${flame(stageOf(number), lit)}</button></h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
+      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><h1>Week ${number}${fire(count / goal)}<small>${count} of ${goal}</small></h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
       ${weekRow(done, now)}
       ${!starred.length && (data.plans.length ? html`<button class="btn primary wide" data-act="go" data-to="trainings">Choose workout</button>` : html`<button class="btn primary wide" data-act="newPlan">Create workout</button>`)}
       ${starred.length > 0 && html`<div class="plans">${starred.map((p) => startRow(data, p))}</div>`}
@@ -180,18 +170,23 @@ const metricsFor = (type) => (type === "time" ? ["topSeconds"] : type === "bodyw
 /** 1st, 2nd, 3rd, 11th, 32nd */
 const ordinal = (n) => `${fmt(n)}${{ one: "st", two: "nd", few: "rd", other: "th" }[new Intl.PluralRules("en", { type: "ordinal" }).select(n)]}`;
 
-/** Direkt nach dem Beenden: die Flamme, die Woche und das Wichtigste auf einen Blick. Das erste Training der Woche entzündet sie. */
-export function finishedSummary(data, w) {
-  const done = stats.finished(data), number = done.indexOf(w) + 1, week = stats.weekKey(w.startedAt), moved = stats.volume(w.entries.flatMap(workSets));
-  const count = done.filter((x) => stats.weekKey(x.startedAt) === week).length, weeks = stats.weekStreak(data, new Date(w.startedAt)), stage = stageOf(weeks), first = count === 1;
-  return html`<section class="body first finished ${first ? "ignite" : ""}">
-      <div class="fire">${first && flame(stageOf(weeks - 1), false)}${flame(stage)}<span>${Array.from({ length: 10 }, (_, i) => html`<i style="--turn:${i * 36}deg"></i>`)}</span></div>
-      <h1 aria-label="${inARow(weeks)}"><span class="count-up">${first && html`<s>${weeks - 1}</s>`}<b>${weeks}</b></span><small>${weeks === 1 ? "week" : "weeks"} in a row</small></h1>
-      ${first && weeks > 1 && STAGES.includes(weeks) && html`<p class="unlocked">New flame</p>`}
+/** Zahl, die sich wie ein Zählwerk von from auf to weiterdreht. Nur Ziffern, die sich ändern, bewegen sich. */
+const rollingNumber = (from, to) => {
+  const next = String(to), last = String(from).padStart(next.length, " ");
+  return html`<span class="counter" aria-label="${to}">${[...next].map((digit, i) => (digit === last[i] ? html`<i><b>${digit}</b></i>` : html`<i class="turning"><b>${last[i]}</b><b>${digit}</b></i>`))}</span>`;
+};
+/** Wochenziel erreicht: einmal über den ganzen Bildschirm, eine Bewegung nach der anderen. Endet von selbst (CSS) oder beim Tippen. */
+const celebration = (number) => html`<div class="party" data-act="endParty"><div class="glow"></div>${fire(1, 0)}<h2>Week ${rollingNumber(number - 1, number)}</h2></div>`;
+
+/** Direkt nach dem Beenden: das Wichtigste auf einen Blick. Die Flamme füllt sich mit jedem Training bis zum Wochenziel. */
+export function finishedSummary(data, w, party) {
+  const done = stats.finished(data), number = done.indexOf(w) + 1, moved = stats.volume(w.entries.flatMap(workSets)), level = stats.weekLevel(data, new Date(w.startedAt)), { count, goal, reached } = level;
+  return html`<section class="body first finished">
+      ${fire(count / goal, party && reached ? 1 : (count - 1) / goal)}
+      <h1>${reached ? "Weekly goal reached" : `${count} of ${goal} this week`}</h1><p>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}</p>
       ${weekRow(done, w.startedAt, "inert")}
-      <p><span>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`},&nbsp;</span><span>${count >= data.settings.weekGoal ? "weekly goal reached" : `${data.settings.weekGoal - count} more to your weekly goal`}</span></p>
       <dl><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
-      <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>`;
+      <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>${party && count === goal && celebration(level.number)}`;
 }
 
 export function history(data, w, back) {

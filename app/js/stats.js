@@ -92,9 +92,11 @@ const favourite = (values) => {
 /** Zahlen über alle Trainings. day: Wochentag 0-6 wie Date.getDay(). */
 export function overall(data, now = new Date()) {
   const all = finished(data), range = [new Date(0), new Date(8.64e15)], sum = summary(data, range);
+  // Wie in weekLevel(): Wochen mit erreichtem Ziel zählen, nur eine Woche ohne Training beendet die Serie.
   let streak = 0, run = 0, last = null;
-  for (const week of new Set(all.map((w) => weekKey(w.startedAt)))) {
-    run = last && weekKey(addDays(`${last}T12:00`, 7)) === week ? run + 1 : 1;
+  for (const [week, { count, goal }] of weekCounts(all)) {
+    if (!last || weekKey(addDays(`${last}T12:00`, 7)) !== week) run = 0;
+    if (count >= goal) run++;
     streak = Math.max(streak, run); last = week;
   }
   return {
@@ -178,4 +180,25 @@ export function weekStreak(data, date = new Date()) {
   let streak = 0, day = weeks.has(weekKey(date)) ? new Date(date) : addDays(date, -7);
   while (weeks.has(weekKey(day))) { streak++; day = addDays(day, -7); }
   return streak;
+}
+
+/** Trainings und Ziel je Woche, älteste zuerst: Map Montag -> { count, goal }. Es gilt das Ziel des letzten Trainings. */
+function weekCounts(workouts) {
+  const weeks = new Map();
+  for (const w of workouts) { const key = weekKey(w.startedAt); weeks.set(key, { count: (weeks.get(key)?.count ?? 0) + 1, goal: w.goal ?? 1 }); }
+  return weeks;
+}
+
+/**
+ * Die Woche der Serie: { number, count, goal, reached }. Die Zahl beginnt bei 1 und steigt nur, wenn ein Wochenziel erreicht
+ * ist. Eine Woche mit weniger Trainings hält sie an, erst eine Woche ohne Training setzt sie zurück. Vergangene Wochen
+ * messen sich am Ziel, das beim Training galt (w.goal), damit ein neues Ziel nichts nachträglich ändert. Ältere Trainings
+ * haben keines, dort zählt jede Woche mit Training.
+ */
+export function weekLevel(data, now = new Date()) {
+  const weeks = weekCounts(finished(data)), goal = data.settings.weekGoal;
+  const count = weeks.get(weekKey(now))?.count ?? 0, reached = count >= goal;
+  let number = reached ? 2 : 1;
+  for (let day = addDays(now, -7), week; (week = weeks.get(weekKey(day))); day = addDays(day, -7)) if (week.count >= week.goal) number++;
+  return { number, count, goal, reached };
 }

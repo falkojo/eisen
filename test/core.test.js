@@ -253,7 +253,14 @@ test("Übung ersetzen übernimmt die Einstellungen, erledigte Sätze bleiben bei
   assert.equal(entry.sets.length, 6);
 });
 
-test("Stufen der Flamme", async () => {
-  const { stageOf } = await import("../app/js/flame.js");
-  assert.deepEqual([0, 1, 3, 4, 9, 10, 24, 25, 51, 52, 200].map(stageOf), [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+test("Woche der Serie steigt nur mit erreichtem Ziel", () => {
+  const d = m.emptyData(), now = new Date("2026-12-30T12:00"), add = (day, goal) => d.workouts.push({ ...workout(day, `${day}T10:00`, { [B]: [set(50, 5)] }), ...(goal && { goal }) });
+  d.settings.weekGoal = 2;
+  assert.deepEqual(s.weekLevel(d, now), { number: 1, count: 0, goal: 2, reached: false });
+  add("2026-12-28", 2); assert.equal(s.weekLevel(d, now).number, 1);
+  add("2026-12-29", 2); assert.deepEqual(s.weekLevel(d, now), { number: 2, count: 2, goal: 2, reached: true });
+  add("2026-12-21", 2); assert.equal(s.weekLevel(d, now).number, 2); // zu wenig: bleibt stehen
+  add("2026-12-14"); assert.equal(s.weekLevel(d, now).number, 3); // älteres Training ohne Ziel zählt
+  add("2026-11-30"); assert.equal(s.weekLevel(d, now).number, 3); // davor eine leere Woche
+  d.settings.weekGoal = 5; assert.equal(s.weekLevel(d, now).number, 2);
 });

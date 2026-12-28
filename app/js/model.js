@@ -5,7 +5,7 @@
 //         repsMin/repsMax sind bei Zeitübungen Sekunden, 0 heißt kein Ziel. warmup: Anzahl Aufwärmsätze.
 //         group: gleiche Kennung bei benachbarten Übungen = Supersatz.
 //         exerciseDefaults hat pro Übung dieselben Felder wie ein Planeintrag.
-// workout { id, planId|null, name, startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group? }] }
+// workout { id, planId|null, name, goal? (Wochenziel beim Beenden), startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group? }] }
 // set     { weight (kg), reps, seconds (null: noch leer), done, warmup?, doneAt? (ms) }
 //         Aufwärmsätze zählen in keiner Statistik.
 import { EXERCISES, MUSCLES, OLD_EQUIPMENT } from "./exercises.js";
