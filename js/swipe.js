@@ -1,4 +1,4 @@
-// Wischen nach rechts entfernt eine Zeile aus einer .sorter-Liste (siehe sort.js), ein eigenes Training aus der Übersicht oder das laufende Training aus der Leiste unten.
+// Wischen nach rechts entfernt eine Zeile aus einer .sorter-Liste (siehe sort.js), ein eigenes oder vergangenes Training aus der Übersicht oder das laufende Training aus der Leiste unten.
 // Runterwischen schließt das Blatt von unten (initSheetSwipe).
 // Auf der Pausenleiste schaltet es den Timer aus.
 // Senkrechtes Wischen scrollt weiter, dafür sorgt touch-action: pan-y. Der linke Rand bleibt der Zurück-Geste des iPhones.
@@ -21,7 +21,7 @@ function end(onRemove, keep) {
 export function initSwipe(onRemove) {
   document.addEventListener("pointerdown", (e) => {
     swiped = false;
-    const item = e.target.closest(".sort > .row, .with-star > .row, #resume > a, #rest:not(.work)")?.parentElement;
+    const item = e.target.closest(".sort > .row, .with-star > .row, .past > .row, #resume > a, #rest:not(.work)")?.parentElement;
     if (!item || swipe || e.button || e.clientX < BACK_EDGE || item.classList.contains("settling")) return;
     swipe = { id: e.pointerId, item, startX: e.clientX, startY: e.clientY, x: 0, width: item.offsetWidth, moving: false };
   });

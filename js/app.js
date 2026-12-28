@@ -317,6 +317,13 @@ function dropPlan(id) {
   toast(`${plan.name} deleted`, { label: "Undo", run: () => { store.data.plans.splice(i, 0, plan); keepScroll(commit); } });
 }
 
+/** Löscht ein vergangenes Training, Statistik, Kalender und Serie rechnen ohne es weiter. "Undo" setzt es zurück. */
+function dropWorkout(id) {
+  const { workouts } = store.data, i = workouts.findIndex((w) => w.id === id), [workout] = workouts.splice(i, 1);
+  keepScroll(commit);
+  toast(`${workout.name} deleted`, { label: "Undo", run: () => { store.data.workouts.splice(i, 0, workout); keepScroll(commit); } });
+}
+
 /** Nimmt eine Übung aus dem Training oder Plan. "Undo" setzt sie samt Sätzen und Supersatz zurück. */
 function removeItem(i) {
   const list = menuList(), w = route.page === "plan" ? null : current(), [item] = list.splice(i, 1), { group } = item;
@@ -579,7 +586,7 @@ initSort((order) => {
 });
 
 initSheetSwipe($("sheet"), closeSheet);
-initSwipe((item) => (item.id === "resume" ? dropActive() : item.id === "rest-box" ? stopRest() : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
+initSwipe((item) => (item.id === "resume" ? dropActive() : item.id === "rest-box" ? stopRest() : item.dataset.workout ? dropWorkout(item.dataset.workout) : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
 
 /* ---------- Eingaben (data-in) ---------- */
 
