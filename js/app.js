@@ -4,7 +4,7 @@ import * as model from "./model.js";
 import { exerciseHistory } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
-import { initSwipe } from "./swipe.js";
+import { initSheetSwipe, initSwipe } from "./swipe.js";
 import { ask, clock, closeSheet, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, minutes, parseNum, timeOfDay, toast } from "./ui.js";
 import * as views from "./views.js";
 import { initWheel, placeWheels } from "./wheel.js";
@@ -564,6 +564,7 @@ initSort((order) => {
   if ($("sheet").open) drawMenu();
 });
 
+initSheetSwipe($("sheet"), closeSheet);
 initSwipe((item) => (item.id === "resume" ? dropActive() : item.id === "rest-box" ? stopRest() : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
 
 /* ---------- Eingaben (data-in) ---------- */
