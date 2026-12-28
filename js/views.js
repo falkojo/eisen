@@ -66,7 +66,7 @@ export function start(data, days) {
         return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${number}, open calendar">${number}</button>`}<span>${name}</span></li>`;
       })}</ol>
       ${!starred.length && html`<button class="btn primary wide" data-act="go" data-to="trainings">${data.plans.length ? "Choose workout" : "Create workout"}</button>`}
-      <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Freestyle</b></span></button></div></div>
+      <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Start</b></span></button></div></div>
       ${done.length > 0 && weekCard(data, now)}
       ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
     </section>`;
