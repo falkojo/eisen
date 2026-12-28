@@ -82,7 +82,7 @@ function monthRows(done, { open, all }) {
   for (const w of done.slice().reverse()) { const key = stats.dayKey(w.startedAt).slice(0, 7); months.set(key, [...(months.get(key) ?? []), w]); }
   const list = [...months];
   return html`${list.slice(0, all ? undefined : 6).map(([key, workouts]) => html`<button class="month" data-act="foldMonth" data-m="${key}" aria-expanded="${!!open[key]}"><span>${dateText(workouts[0].startedAt, { month: "long", year: "numeric" })}</span><span>${workouts.length}×</span></button>
-    ${open[key] && html`<div class="lines">${workouts.map((w) => html`<button class="row" data-act="go" data-to="verlauf-${w.id}"><span><b>${w.name}</b><small>${dateText(w.startedAt)}, ${minutes(w)} min</small></span>${icon("next")}</button>`)}</div>`}`)}
+    ${open[key] && html`<div class="lines">${workouts.map((w) => html`<div class="past" data-workout="${w.id}"><i class="bin">${icon("trash")}</i><button class="row" data-act="go" data-to="verlauf-${w.id}"><span><b>${w.name}</b><small>${dateText(w.startedAt)}, ${minutes(w)} min</small></span>${icon("next")}</button></div>`)}</div>`}`)}
     ${!all && list.length > 6 && html`<button class="link quiet" data-act="allMonths">Show older</button>`}`;
 }
 
