@@ -476,6 +476,7 @@ const actions = {
   statPage: ({ d }) => { statState.offset = Math.max(0, statState.offset + +d); keepScroll(render); },
   foldMonth: ({ m }) => { days.open[m] = !days.open[m]; keepScroll(render); },
   allMonths: () => { days.all = true; keepScroll(render); },
+  streak: () => openSheet(views.streakSheet(store.data)),
   calendar: () => { calendarBack = 0; openSheet(views.calendar(store.data, 0)); },
   calendarPage: ({ d }) => { calendarBack = Math.max(0, calendarBack + +d); $("sheet").innerHTML = views.calendar(store.data, calendarBack); },
 
