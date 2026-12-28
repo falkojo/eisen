@@ -77,9 +77,15 @@ test("Verlauf und Rekorde", () => {
 
 test("Wochensätze: Woche beginnt Montag, Nebenmuskeln halb", () => {
   const week = s.summary(data(), s.period("week", 0, new Date("2026-12-27T12:00")));
-  assert.equal(week.average, week.minutes / week.count);
-  assert.deepEqual(week, { count: 2, minutes: 0, sets: 5, volume: 82.5 * 5 + 640 + 800, muscles: { brust: 4, trizeps: 2, schultern: 2, core: 1 } });
+  assert.deepEqual(week, { count: 2, minutes: 0, average: 0, sets: 5, volume: 82.5 * 5 + 640 + 800, muscles: { brust: 4, trizeps: 2, schultern: 2, core: 1 } });
   assert.equal(s.weekKey(new Date("2027-01-01T12:00")), "2026-12-28");
+});
+
+test("Durchschnittliche Dauer je Training", () => {
+  const d = data(), range = s.period("week", 0, new Date("2026-12-27T12:00")), length = [50, 70];
+  for (const w of s.finished(d)) if (Date.parse(w.startedAt) >= range[0] && Date.parse(w.startedAt) < range[1]) w.endedAt = new Date(Date.parse(w.startedAt) + length.pop() * 60000).toISOString();
+  const { count, minutes, average } = s.summary(d, range);
+  assert.deepEqual([count, minutes, average], [2, 120, 60]);
 });
 
 test("Eigene Übungen zählen mit", () => {
