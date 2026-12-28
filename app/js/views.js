@@ -92,6 +92,7 @@ function monthRows(done, { open, all }) {
 }
 
 /** Kalender eines Monats. back: Monate zurück. */
+/** Immer sechs Wochen hoch, damit beim Blättern nichts springt. */
 export function calendar(data, back) {
   const now = new Date(), done = stats.finished(data), [from] = stats.period("month", back, now), y = from.getFullYear(), m = from.getMonth();
   const cal = stats.calendar(data, y, m + 1), blanks = (from.getDay() + 6) % 7, length = new Date(y, m + 1, 0).getDate(), count = Object.values(cal).flat().length;
@@ -99,7 +100,7 @@ export function calendar(data, back) {
     <div class="calendar">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => html`<small>${d}</small>`)}${Array.from({ length: blanks }, () => html`<span></span>`)}${Array.from({ length }, (_, i) => {
       const key = stats.dayKey(new Date(y, m, i + 1)), hit = cal[key];
       return hit ? html`<button data-act="go" data-to="verlauf-${hit.at(-1)}" aria-label="${i + 1}, view workout">${i + 1}</button>` : html`<span class="${key === stats.dayKey(now) ? "today" : ""}">${i + 1}</span>`;
-    })}</div><p class="count">${count}×</p>`;
+    })}${Array.from({ length: 42 - blanks - length }, () => html`<span></span>`)}</div><p class="count">${count}×</p>`;
 }
 
 /* ---------- Trainings und Übungen: ein Bereich zum Erstellen und Anpassen ---------- */
