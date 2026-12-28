@@ -137,18 +137,18 @@ function entryCard(data, known, workout, entry, e, editing) {
     <button class="link" data-act="addSet" data-e="${e}">Add set</button></article>`;
 }
 
-/** Laufendes Training, mit editing ein altes zum Ändern. Beenden steht unter der letzten Übung, wo man am Ende ist. */
+/** Laufendes Training, mit editing ein altes zum Ändern. */
 export function workout(data, w, editing) {
   const known = exerciseMap(data), sets = w.entries.flatMap((e) => e.sets), done = sets.filter((s) => s.done).length;
-  const more = html`<button class="round" data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button>`;
   return html`<header class="top live"><button class="round" data-act="go" data-to="${editing ? `verlauf-${w.id}` : "start"}" aria-label="Back">${icon("back")}</button>
-      <div class="bubbles">${editing ? html`${more}<button class="btn" data-act="editDone">Done</button>` : html`<button class="rest-pill ${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon("timer")}<span id="rest-now">${restLabel(w)}</span></button>${more}`}</div>
+      <button class="round ${w.entries.length ? "solid-ice" : ""}" data-act="${editing ? "editDone" : "finish"}" aria-label="${editing ? "Done" : "Finish workout"}">${icon("check")}</button>
+      <b>${dateText(w.startedAt)}</b>
+      <div class="duo-pill">${!editing && html`<button class="${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon(w.restOff ? "timerOff" : "timer")}<span id="rest-now" hidden>${restLabel(w)}</span></button>`}<button data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button></div>
       ${!editing && html`<i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i>`}</header>
-    <section class="body"><div class="name"><h1>${w.name}</h1>${editing ? html`<span>${dateText(w.startedAt)}</span>` : html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
+    <section class="body"><div class="name"><h1>${w.name}</h1>${!editing && html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
         <p>${editing ? `${timeOfDay(w.startedAt)} to ${timeOfDay(w.endedAt)}` : `Started ${timeOfDay(w.startedAt)}`}</p></div>
       ${w.entries.map((entry, e) => entryCard(data, known, w, entry, e, editing))}
       <button class="btn wide ${w.entries.length ? "" : "primary"}" data-act="pickForWorkout">Add exercises</button>
-      ${!editing && w.entries.length > 0 && html`<button class="btn primary wide" data-act="finish">Finish workout</button>`}
       ${!editing && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}</section>`;
 }
 

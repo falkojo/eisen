@@ -474,7 +474,12 @@ const actions = {
   // Die laufende Pause unten: im Training öffnet sie das Drehrad, sonst führt der Link dorthin.
   restBar: () => { if (route.page === "training" && !store.data.active.work) actions.timer(); },
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total + +d, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
-  restSkip: () => { delete store.data.active.rest; store.flush(); tick(); },
+  // Das Kreuz schaltet die Pause für das ganze Training aus, wieder an geht sie über das Timer-Symbol oben.
+  restStop: () => {
+    const { active } = store.data, { rest } = active, redraw = () => { keepScroll(commit); tick(); };
+    active.restOff = true; delete active.rest; redraw();
+    toast("Timer off for this workout", { label: "Undo", run: () => { delete active.restOff; if (rest.endsAt > Date.now()) active.rest = rest; redraw(); } });
+  },
 
   finish: async () => {
     const w = store.data.active, sets = w.entries.flatMap((x) => x.sets), done = sets.filter((s) => s.done), open = sets.length - done.length;
