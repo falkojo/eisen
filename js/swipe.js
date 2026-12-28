@@ -47,7 +47,8 @@ export function initSwipe(onRemove) {
 
 /**
  * Runterwischen schließt das Blatt von unten. Nur ganz oben im Blatt, sonst scrollt es wie gewohnt. Drehrad, Griffe
- * zum Sortieren und das Formular mit Eingaben bleiben außen vor.
+ * zum Sortieren und das Formular mit Eingaben und die
+ * Übungsauswahl bleiben außen vor.
  */
 export function initSheetSwipe(sheet, close) {
   const FAR = 110, FAST = 0.5; // px, px je ms
@@ -55,7 +56,7 @@ export function initSheetSwipe(sheet, close) {
   const move = (y, animate) => { sheet.style.transition = animate ? `transform ${OUT_MS}ms ease-out` : "none"; sheet.style.transform = y ? `translateY(${y}px)` : ""; };
   sheet.addEventListener("touchstart", (e) => {
     const t = e.touches[0];
-    drag = e.touches.length > 1 || sheet.scrollTop > 0 || e.target.closest(".wheel, .grip, #exercise-form") ? null : { x: t.clientX, y: t.clientY, dy: 0, at: e.timeStamp, moving: false };
+    drag = e.touches.length > 1 || sheet.scrollTop > 0 || e.target.closest(".wheel, .grip, #exercise-form, .tall") ? null : { x: t.clientX, y: t.clientY, dy: 0, at: e.timeStamp, moving: false };
     if (!drag) move(0);
   }, { passive: true });
   sheet.addEventListener("touchmove", (e) => {
