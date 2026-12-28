@@ -32,6 +32,7 @@ export const clock = (sec) => {
 /** Zeitangabe zum Lesen: "45 s", ab zwei Minuten "20:00 min". */
 export const timeText = (sec) => (sec < 120 ? `${fmt(sec, 0)} s` : `${clock(sec)} min`);
 export const dateText = (d, options = { weekday: "short", day: "numeric", month: "short" }) => new Date(d).toLocaleDateString(LOCALE, options);
+export const timeOfDay = (d) => new Date(d).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
 export const minutes = (w) => Math.max(1, Math.round((Date.parse(w.endedAt) - Date.parse(w.startedAt)) / 60000));
 export const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 export function ago(date) {

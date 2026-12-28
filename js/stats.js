@@ -57,11 +57,11 @@ export function period(kind, offset = 0, date = new Date()) {
 }
 
 /**
- * Alles über einen Zeitraum: { count, minutes, sets, volume, muscles{} }.
+ * Alles über einen Zeitraum: { count, minutes, average (Minuten je Training), sets, volume, muscles{} }.
  * Nebenmuskeln zählen als halber Satz, Aufwärmsätze und Cardio nicht als Sätze.
  */
 export function summary(data, [from, to]) {
-  const known = exerciseMap(data), result = { count: 0, minutes: 0, sets: 0, volume: 0, muscles: {} };
+  const known = exerciseMap(data), result = { count: 0, minutes: 0, average: 0, sets: 0, volume: 0, muscles: {} };
   for (const w of finished(data)) {
     const start = Date.parse(w.startedAt);
     if (start < from || start >= to) continue;
@@ -78,6 +78,7 @@ export function summary(data, [from, to]) {
       for (const m of exercise.secondary) result.muscles[m] = (result.muscles[m] ?? 0) + sets.length / 2;
     }
   }
+  if (result.count) result.average = result.minutes / result.count;
   return result;
 }
 
