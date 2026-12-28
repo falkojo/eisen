@@ -60,7 +60,7 @@ export function start(data, days) {
   const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
   const [y, m, d] = week.split("-").map(Number), starred = data.plans.filter((p) => !p.offHome);
   return html`<section class="body first home">
-      <div class="head brand"><h1>Duo</h1><div class="bubbles"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
+      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
       <div class="hero"><h2>${headline(done.length, count, data.settings.weekGoal, streak)}</h2>${streak > 1 && html`<p>${icon("flame")}${streak} weeks in a row</p>`}</div>
       <ol class="week" aria-label="This week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => {
         const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
@@ -145,7 +145,7 @@ export function workout(data, w, editing) {
   const known = exerciseMap(data), sets = w.entries.flatMap((e) => e.sets), done = sets.filter((s) => s.done).length;
   return html`<header class="top live"><button class="round" data-act="go" data-to="${editing ? `verlauf-${w.id}` : "start"}" aria-label="Back">${icon("back")}</button>
       <button class="round ${w.entries.length ? "solid-ice" : ""}" data-act="${editing ? "editDone" : "finish"}" aria-label="${editing ? "Done" : "Finish workout"}">${icon("check")}</button>
-      <b>${dateText(w.startedAt)}</b>
+      <b>${dateText(w.startedAt, { day: "numeric", month: "short" })}</b>
       <div class="duo-pill">${!editing && html`<button class="${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon(w.restOff ? "timerOff" : "timer")}<span id="rest-now" hidden>${restLabel(w)}</span></button>`}<button data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button></div>
       ${!editing && html`<i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i>`}</header>
     <section class="body"><div class="name"><h1>${w.name}</h1>${!editing && html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
