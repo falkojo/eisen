@@ -219,18 +219,20 @@ function finishTypedSet(el, to) {
 
 function pickerRow(e) {
   const on = picker.chosen.includes(e.id);
-  return html`<button class="row" data-act="pick" data-id="${e.id}" aria-pressed="${on}"><span><b>${e.name}</b><small>${views.exerciseHint(e)}</small></span><i class="mark">${on && icon("check")}</i></button>`;
+  return html`<button class="row" data-act="pick" data-id="${e.id}" aria-pressed="${on}"><span><b>${e.name}</b><small>${views.exerciseHint(e)}</small></span>${!picker.single && html`<i class="mark">${on && icon("check")}</i>`}</button>`;
 }
-function openPicker(done) {
-  picker = { q: "", muscle: "", chosen: [], done };
+/** single: ein Tipp wählt die Übung sofort. without: Übung, die nicht zur Wahl steht. */
+function openPicker(done, options) {
+  picker = { q: "", muscle: "", chosen: [], done, ...options };
   drawPicker();
 }
 function drawPicker() {
-  openSheet(html`<div class="picker-top"><div class="head"><h2>Exercises</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
+  openSheet(html`<div class="picker-top"><div class="head"><h2>${picker.single ? "Replace with" : "Exercises"}</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
     <input type="search" id="pq" data-in="pickSearch" placeholder="Search" aria-label="Search exercises" value="${picker.q}" autocomplete="off">${views.chips(picker.muscle, "pickFilter")}</div>
     <div id="pick-results">${views.exerciseRows(store.data, picker, pickerRow)}</div>
-    <div class="picker-foot"><button class="btn" data-act="newExercise">New exercise</button><button class="btn primary" id="pick-done" data-act="pickDone"></button></div>`, "tall");
-  pickLabel();
+    <div class="picker-foot"><button class="btn" data-act="newExercise">New exercise</button>${!picker.single && html`<button class="btn primary" id="pick-done" data-act="pickDone"></button>`}</div>`, "tall");
+  if (!picker.single) pickLabel();
+  if (picker.muscle) $("sheet").querySelector(".chips [aria-pressed=true]").scrollIntoView({ block: "nearest", inline: "center" });
 }
 const pickLabel = () => { const n = picker.chosen.length; $("pick-done").textContent = n ? `Add ${n}` : "Add"; $("pick-done").disabled = !n; };
 const pickResults = () => { $("pick-results").innerHTML = html`${views.exerciseRows(store.data, picker, pickerRow)}`; };
@@ -257,6 +259,7 @@ document.addEventListener("submit", (e) => {
   else {
     const ex = model.newExercise(values);
     store.data.customExercises.push(ex);
+    if (picker?.single) { picker.done([ex.id]); return; }
     if (picker) { picker.chosen.push(ex.id); picker.q = ""; picker.muscle = ""; store.flush(); drawPicker(); return; }
   }
   closeSheet(); commit(); toast("Exercise saved");
@@ -282,7 +285,7 @@ function itemMenu() {
       ex?.type !== "time" && ["warmup", "Warm-up sets", warm, warm > 0 && !item.sets[warm - 1].done, warm < 5]].filter(Boolean);
   } else steps = [["sets", "Sets", item.sets, item.sets > 1, item.sets < 20], ex?.type !== "time" && ["warmup", "Warm-up sets", item.warmup, item.warmup > 0, item.warmup < 5]].filter(Boolean);
   const list = menuList(), i = list.indexOf(item), next = list[i + 1];
-  return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" ? null : item.restSec, wheel: menu.wheel, goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
+  return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" ? null : item.restSec, wheel: menu.wheel, replace: route.page !== "bearbeiten", goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
     link: next ? { name: name(next), on: model.isLinked(list, i) } : null });
 }
 /** Verwirft das laufende Training aus der Leiste unten, "Undo" holt es zurück. */
@@ -318,6 +321,25 @@ function removeItem(i) {
   toast(`${exerciseName(item)} removed`, { label: "Undo", run: () => {
     for (const x of mates) x.group = group;
     list.splice(i, 0, item); model.tidyGroups(list); redraw();
+  } });
+}
+/** Tauscht die Übung an ihrem Platz. Im Training behält die alte ihre erledigten Sätze, sie steht dann davor. */
+function replaceExercise(item, id) {
+  const list = menuList(), w = route.page === "plan" ? null : current();
+  const { fresh, kept } = w ? model.replaceEntry(store.data, item, id, new Date(w.startedAt)) : { fresh: model.replaceItem(store.data, item, id), kept: null };
+  const redraw = () => { if (w) delete w.work; keepScroll(commit); if ($("sheet").open && menu?.where === "workout") drawMenu(); };
+  list[list.indexOf(item)] = fresh;
+  // Vor den ganzen Supersatz, damit er zusammenbleibt.
+  if (kept) list.splice(list.findIndex((x) => x === fresh || (fresh.group && x.group === fresh.group)), 0, kept);
+  picker = null;
+  if (w) { menu = { where: "workout" }; drawMenu(); } else closeSheet();
+  redraw();
+  toast(`${exerciseName(item)} replaced`, { label: "Undo", run: () => {
+    const i = list.indexOf(fresh);
+    if (i < 0) return;
+    list[i] = item;
+    if (list.includes(kept)) list.splice(list.indexOf(kept), 1);
+    model.tidyGroups(list); redraw();
   } });
 }
 function stepMenu(key, d) {
@@ -428,7 +450,7 @@ const actions = {
     if (w.restSec != null) for (const x of entries) if (x.restSec) x.restSec = w.restSec;
     w.entries.push(...entries);
   }),
-  pick: ({ id }) => { const c = picker.chosen; c.includes(id) ? c.splice(c.indexOf(id), 1) : c.push(id); pickResults(); pickLabel(); },
+  pick: ({ id }) => { if (picker.single) { picker.done([id]); return; } const c = picker.chosen; c.includes(id) ? c.splice(c.indexOf(id), 1) : c.push(id); pickResults(); pickLabel(); },
   pickFilter: ({ m }) => { picker.muscle = m; for (const b of $("sheet").querySelectorAll(".chips button")) b.setAttribute("aria-pressed", b.dataset.m === m); pickResults(); },
   pickDone: () => {
     const p = picker;
@@ -482,6 +504,10 @@ const actions = {
   menuStep: ({ key, d }) => { stepMenu(key, +d); keepScroll(commit); drawMenu(); },
   workoutMenu: () => openMenu({ where: "workout" }),
   menuRest: () => { menu.wheel = !menu.wheel; drawMenu(); },
+  menuReplace: () => {
+    const { item } = menu;
+    openPicker(([id]) => replaceExercise(item, id), { single: true, without: item.exerciseId, muscle: model.exerciseMap(store.data).get(item.exerciseId)?.muscle ?? "" });
+  },
   menuRemove: () => removeItem(menuList().indexOf(menu.item)),
   timer: () => openMenu({ where: "rest" }),
   // Die laufende Pause unten: im Training öffnet sie das Drehrad, sonst führt der Link dorthin.

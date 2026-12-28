@@ -168,6 +168,28 @@ export function newEntry(data, item, now = new Date()) {
   };
 }
 
+/** Ziel und Aufwärmsätze passen nur zu Übungen, die gleich gezählt werden: Wiederholungen, Sekunden oder Minuten. */
+const unitOf = (ex) => (ex?.type !== "time" ? "reps" : ex.muscle === "cardio" ? "min" : "sec");
+
+/** Planeintrag mit anderer Übung und denselben Einstellungen. */
+export function replaceItem(data, item, exerciseId) {
+  const known = exerciseMap(data), unit = unitOf(known.get(exerciseId)), same = unit === unitOf(known.get(item.exerciseId));
+  return { ...item, exerciseId, ...(!same && { repsMin: 0, repsMax: 0 }), ...(unit !== "reps" && { warmup: 0 }) };
+}
+/**
+ * Dasselbe im laufenden Training: { fresh, kept }. fresh bekommt die noch offenen Sätze, leer. kept behält die
+ * erledigten für die alte Übung und ist null, wenn es keine gibt. War schon alles erledigt, zählen alle Sätze neu.
+ */
+export function replaceEntry(data, entry, exerciseId, now = new Date()) {
+  const done = entry.sets.filter((s) => s.done), open = workSets(entry).filter((s) => !s.done).length, sets = open || workSets(entry).length;
+  const { repsMin = 0, repsMax = 0, restSec, group } = entry, warmup = open ? entry.sets.filter((s) => s.warmup && !s.done).length : 0;
+  const { group: _, ...rest } = entry;
+  return {
+    fresh: newEntry(data, replaceItem(data, { exerciseId: entry.exerciseId, sets, warmup, restSec, repsMin, repsMax, group }, exerciseId), now),
+    kept: done.length ? { ...rest, sets: done } : null,
+  };
+}
+
 /** Offener Satz. null heißt: noch nichts eingetragen. */
 export const emptySet = () => ({ weight: null, reps: null, seconds: null, done: false });
 /**

@@ -239,3 +239,16 @@ test("Muskeln eines Plans", () => {
   const missing = s.missingMuscles(s.planMuscles(d, [a, b]));
   assert.ok(missing.includes("ruecken") && !missing.includes("core") && !missing.includes("cardio"));
 });
+
+test("Übung ersetzen übernimmt die Einstellungen, erledigte Sätze bleiben bei der alten", () => {
+  const d = m.emptyData(), O = "schraegbank-kh", item = m.newPlan("A", [{ exerciseId: B, sets: 4, repsMin: 6, repsMax: 10, restSec: 150, warmup: 2, group: "g" }]).items[0];
+  assert.deepEqual(m.replaceItem(d, item, O), { ...item, exerciseId: O });
+  assert.deepEqual(m.replaceItem(d, item, "plank"), { ...item, exerciseId: "plank", repsMin: 0, repsMax: 0, warmup: 0 });
+  const entry = m.newEntry(d, item), all = m.replaceEntry(d, entry, O);
+  assert.equal(all.kept, null); assert.deepEqual(all.fresh, { ...entry, exerciseId: O });
+  for (const x of entry.sets.slice(0, 3)) Object.assign(x, { weight: 50, reps: 8, done: true });
+  const { fresh, kept } = m.replaceEntry(d, entry, O);
+  assert.deepEqual([kept.exerciseId, kept.sets.length, kept.group], [B, 3, undefined]);
+  assert.deepEqual([fresh.exerciseId, fresh.sets, fresh.restSec, fresh.group, fresh.repsMin], [O, Array.from({ length: 3 }, m.emptySet), 150, "g", 6]);
+  assert.equal(entry.sets.length, 6);
+});
