@@ -43,6 +43,10 @@ const cleanWorkout = (w) => {
 
 const cleanTargets = (i) => ({ sets: num(i.sets) || 3, repsMin: num(i.repsMin), repsMax: num(i.repsMax), restSec: num(i.restSec), warmup: Math.min(10, num(i.warmup)) });
 
+/** goals: ab welcher Woche welches Wochenziel gilt (setWeekGoal), älteste zuerst. */
+const cleanSettings = ({ goals, ...settings }) => (Array.isArray(goals)
+  ? { ...settings, goals: goals.filter((g) => isObject(g) && isDate(g.from) && g.goal > 0).sort((a, b) => (a.from < b.from ? -1 : 1)) } : settings);
+
 /** Prüft geladene Daten oder ein Backup und ergänzt fehlende Felder. Wirft bei fremden Dateien. */
 export function normalize(raw) {
   if (!isObject(raw) || !Array.isArray(raw.plans) || !Array.isArray(raw.workouts)) throw new Error("Kein gültiges Backup");
@@ -68,7 +72,7 @@ export function normalize(raw) {
     })),
     workouts: raw.workouts.map(cleanWorkout).filter((w) => w && w.endedAt),
     active: active && !active.endedAt ? active : null,
-    settings: { ...base.settings, ...(isObject(raw.settings) ? raw.settings : {}) },
+    settings: cleanSettings({ ...base.settings, ...(isObject(raw.settings) ? raw.settings : {}) }),
   };
 }
 

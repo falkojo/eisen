@@ -1,7 +1,7 @@
 // Navigation, Aktionen, Pausentimer.
 import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
-import { exerciseHistory } from "./stats.js";
+import { exerciseHistory, setWeekGoal } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSheetSwipe, initSwipe } from "./swipe.js";
@@ -555,7 +555,11 @@ const actions = {
     store.data.workouts = store.data.workouts.filter((w) => w.id !== id); store.flush(); go("start");
   },
   color: ({ color }) => { store.data.settings.color = color; keepScroll(commit); },
-  step: ({ key, d, min, max }) => { const s = store.data.settings; s[key] = Math.min(+max, Math.max(+min, s[key] + +d)); keepScroll(commit); },
+  step: ({ key, d, min, max }) => { 
+    const s = store.data.settings, next = Math.min(+max, Math.max(+min, s[key] + +d));
+    if (key === "weekGoal") setWeekGoal(store.data, next); else s[key] = next;
+    keepScroll(commit);
+  },
   backup,
   wipe: async () => {
     if (!(await ask("Delete all data?", "All workouts and your own exercises will be removed from this device. Without a backup they are gone.", "Delete all", true))) return;
