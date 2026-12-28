@@ -193,6 +193,24 @@ export function fillSet(type, set, from) {
 /** Aufwärmsatz: wird nur abgehakt, ohne Gewicht und Wiederholungen. */
 export const warmupSet = () => ({ weight: 0, reps: 0, seconds: 0, done: false, warmup: true });
 
+const LONGEST = 12 * 3600000, wholeMinute = (t) => Math.floor(t / 60000) * 60000;
+/**
+ * Setzt Beginn oder Ende auf eine Uhrzeit "15:45". Der Tag bleibt, außer das Training geht über Mitternacht.
+ * Liefert false und ändert nichts, wenn die Zeit in der Zukunft läge, das Ende vor dem Beginn oder mehr als 12 Stunden dazwischen.
+ */
+export function setTime(w, key, text, now = new Date()) {
+  const [hour, minute] = text.split(":").map(Number), old = new Date(w[key]);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return false;
+  for (const day of [0, -1, 1]) {
+    const t = new Date(old.getFullYear(), old.getMonth(), old.getDate() + day, hour, minute).getTime();
+    const start = key === "startedAt" ? t : wholeMinute(Date.parse(w.startedAt)), end = key === "endedAt" ? t : w.endedAt ? Date.parse(w.endedAt) : now.getTime();
+    if (end < start || end > now.getTime() || end - start > LONGEST) continue;
+    w[key] = new Date(key === "endedAt" ? Math.max(t, Date.parse(w.startedAt)) : t).toISOString();
+    return true;
+  }
+  return false;
+}
+
 /** Beendet ein Training und verwirft nicht erledigte Sätze. Verändert das Original nicht. */
 export const finishWorkout = (workout, now = new Date()) => ({
   ...workout, endedAt: now.toISOString(),

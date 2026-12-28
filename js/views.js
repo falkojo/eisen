@@ -60,14 +60,14 @@ export function start(data, days) {
   const count = done.filter((w) => stats.weekKey(w.startedAt) === week).length;
   const [y, m, d] = week.split("-").map(Number), starred = data.plans.filter((p) => !p.offHome);
   return html`<section class="body first home">
-      <div class="head brand"><h1>Duo</h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
+      <div class="head brand"><h1>Duo</h1><div class="bubbles"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
       <div class="hero"><h2>${headline(done.length, count, data.settings.weekGoal, streak)}</h2>${streak > 1 && html`<p>${icon("flame")}${streak} weeks in a row</p>`}</div>
       <ol class="week" aria-label="This week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => {
         const key = stats.dayKey(new Date(y, m - 1, d + i)), id = byDay.get(key), today = key === stats.dayKey(now), number = Number(key.slice(8));
         return html`<li class="${id ? "done" : ""} ${today ? "today" : ""}">${id ? html`<button data-act="go" data-to="verlauf-${id}" aria-label="${name} ${number}, view workout">${icon("check")}</button>` : html`<button data-act="calendar" aria-label="${name} ${number}, open calendar">${number}</button>`}<span>${name}</span></li>`;
       })}</ol>
       ${!starred.length && (data.plans.length ? html`<button class="btn primary wide" data-act="go" data-to="trainings">Choose workout</button>` : html`<button class="btn primary wide" data-act="newPlan">Create workout</button>`)}
-      <div class="plans">${starred.map((p) => startRow(data, p))}<div class="plan free"><button class="go" data-act="startFree"><i>${icon("play")}</i><span><b>Start</b></span></button></div></div>
+      ${starred.length > 0 && html`<div class="plans">${starred.map((p) => startRow(data, p))}</div>`}
       ${done.length > 0 && weekCard(data, now)}
       ${done.length > 0 && html`<div class="months">${monthRows(done, days)}</div>`}
     </section>`;
@@ -137,6 +137,9 @@ function entryCard(data, known, workout, entry, e, editing) {
     <button class="link" data-act="addSet" data-e="${e}">Add set</button></article>`;
 }
 
+/** Uhrzeit zum Antippen. Das unsichtbare Feld darüber öffnet das Drehrad des Handys. */
+const timeField = (w, key) => html`<label class="time-field"><span>${timeOfDay(w[key])}</span><input type="time" data-time="${key}" data-id="${w.id}" value="${timeOfDay(w[key])}" aria-label="${key === "startedAt" ? "Start time" : "End time"}"></label>`;
+
 /** Laufendes Training, mit editing ein altes zum Ändern. */
 export function workout(data, w, editing) {
   const known = exerciseMap(data), sets = w.entries.flatMap((e) => e.sets), done = sets.filter((s) => s.done).length;
@@ -146,7 +149,7 @@ export function workout(data, w, editing) {
       <div class="duo-pill">${!editing && html`<button class="${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon(w.restOff ? "timerOff" : "timer")}<span id="rest-now" hidden>${restLabel(w)}</span></button>`}<button data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button></div>
       ${!editing && html`<i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i>`}</header>
     <section class="body"><div class="name"><h1>${w.name}</h1>${!editing && html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
-        <p>${editing ? `${timeOfDay(w.startedAt)} to ${timeOfDay(w.endedAt)}` : `Started ${timeOfDay(w.startedAt)}`}</p></div>
+        <p>${editing ? html`${timeField(w, "startedAt")} to ${timeField(w, "endedAt")}` : html`Started ${timeField(w, "startedAt")}`}</p></div>
       ${w.entries.map((entry, e) => entryCard(data, known, w, entry, e, editing))}
       <button class="btn wide ${w.entries.length ? "" : "primary"}" data-act="pickForWorkout">Add exercises</button>
       ${!editing && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}</section>`;
@@ -178,7 +181,7 @@ export function history(data, w, back) {
   const known = exerciseMap(data), sets = w.entries.flatMap(workSets), moved = stats.volume(sets);
   return html`${top(w.name, back)}
     <section class="body"><p class="lead">${dateText(w.startedAt, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-      <dl class="figures thirds"><div><dt>Start</dt><dd>${timeOfDay(w.startedAt)}</dd></div><div><dt>End</dt><dd>${timeOfDay(w.endedAt)}</dd></div><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div><div><dt>Sets</dt><dd>${sets.length}</dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
+      <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div><div><dt>Sets</dt><dd>${sets.length}</dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
       <h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${workSets(e).map((s) => setText(known.get(e.exerciseId)?.type, s)).join(", ") || "Warm-up only"}</small></span></button>`)}</div>
       <button class="btn wide" data-act="go" data-to="bearbeiten-${w.id}">Edit</button>
       <button class="link quiet center" data-act="deleteWorkout" data-id="${w.id}">Delete workout</button></section>`;
