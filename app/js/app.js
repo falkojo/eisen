@@ -234,6 +234,8 @@ function drawPicker() {
   if (!picker.single) pickLabel();
   if (picker.muscle) $("sheet").querySelector(".chips [aria-pressed=true]").scrollIntoView({ block: "nearest", inline: "center" });
 }
+/** Schließt das Blatt. Eine neue Übung aus der Auswahl heraus führt dorthin zurück, die Auswahl bleibt. */
+function dismiss() { if (picker && $("exercise-form")) drawPicker(); else closeSheet(); }
 const pickLabel = () => { const n = picker.chosen.length; $("pick-done").textContent = n ? `Add ${n}` : "Add"; $("pick-done").disabled = !n; };
 const pickResults = () => { $("pick-results").innerHTML = html`${views.exerciseRows(store.data, picker, pickerRow)}`; };
 
@@ -424,7 +426,7 @@ async function backup() {
 
 const actions = {
   go: ({ to }) => go(to),
-  closeSheet: () => { closeSheet(); },
+  closeSheet: dismiss,
   startPlan: ({ id }) => begin(planById(id)),
   startFree: () => begin(null),
   details: () => { freshId = null; render(); scrollTo(0, 0); },
@@ -548,10 +550,15 @@ const actions = {
 };
 
 document.addEventListener("click", (e) => {
-  if (e.target === $("sheet")) return closeSheet(); // Tippen neben das Blatt
+  if (e.target === $("sheet")) { // Tippen neben das Blatt, nicht auf seinen Rand
+    const { top, left, right } = $("sheet").getBoundingClientRect(), beside = e.clientY < top || e.clientX < left || e.clientX > right;
+    if (beside && !$("sheet").classList.contains("tall")) dismiss();
+    return;
+  }
   const el = e.target.closest("[data-act]");
   if (el && !el.disabled) actions[el.dataset.act](el.dataset);
 });
+$("sheet").addEventListener("cancel", (e) => { e.preventDefault(); dismiss(); });
 $("sheet").addEventListener("close", () => { picker = null; menu = null; freeToast(); });
 
 /* ---------- Reihenfolge ---------- */
