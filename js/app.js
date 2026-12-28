@@ -1,12 +1,8 @@
 // Navigation, Aktionen, Pausentimer.
 import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
-<<<<<<< HEAD
 import { celebrate, grow } from "./flame.js";
-import { exerciseHistory } from "./stats.js";
-=======
 import { exerciseHistory, setWeekGoal } from "./stats.js";
->>>>>>> duo-design
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSheetSwipe, initSwipe } from "./swipe.js";
