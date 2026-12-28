@@ -1,3 +1,4 @@
+import { MUSCLES } from "./exercises.js";
 import { doneSets, exerciseMap } from "./model.js";
 
 export const finished = (data) =>
@@ -56,6 +57,70 @@ export function period(kind, offset = 0, date = new Date()) {
   return [at(offset), at(offset - 1)];
 }
 
+/** Teile eines Zeitraums für das Diagramm: Tage der Woche, je sieben Tage des Monats (so sind Monate vergleichbar), Monate des Jahres. */
+export function parts(kind, [from, to]) {
+  const y = from.getFullYear(), m = from.getMonth(), d = from.getDate(), result = [];
+  for (let i = 0, start = from; start < to; i++) {
+    const next = kind === "week" ? new Date(y, m, d + i + 1) : kind === "year" ? new Date(y, i + 1, 1) : new Date(y, m, d + 7 * (i + 1));
+    result.push([start, next < to ? next : to]);
+    start = next;
+  }
+  return result;
+}
+
+/** Der Zeitraum davor. Läuft der gezeigte noch, endet er am gleichen Punkt, damit der Vergleich fair ist. */
+export function before(kind, offset, now = new Date()) {
+  const [from] = period(kind, offset, now), [start, end] = period(kind, offset + 1, now);
+  return [start, offset ? end : new Date(Math.min(+end, +start + (now - from)))];
+}
+
+const WEEK_MS = 7 * 86400000;
+/** Trainierte Wochen eines Zeitraums, gezählt ab der Woche des ersten Trainings bis höchstens jetzt, mindestens eine. */
+export function weeksIn(data, [from, to], now = new Date()) {
+  const first = finished(data)[0], start = first ? period("week", 0, first.startedAt)[0] : now;
+  return Math.max(1, (Math.min(+to, +now) - Math.max(+from, +start)) / WEEK_MS);
+}
+
+/** Der häufigste Wert, bei Gleichstand der, der zuerst so oft vorkam. */
+const favourite = (values) => {
+  const counts = new Map();
+  let best = null;
+  for (const v of values) { counts.set(v, (counts.get(v) ?? 0) + 1); if (best === null || counts.get(v) > counts.get(best)) best = v; }
+  return best;
+};
+
+/** Zahlen über alle Trainings. day: Wochentag 0-6 wie Date.getDay(). */
+export function overall(data, now = new Date()) {
+  const all = finished(data), range = [new Date(0), new Date(8.64e15)], sum = summary(data, range);
+  let streak = 0, run = 0, last = null;
+  for (const week of new Set(all.map((w) => weekKey(w.startedAt)))) {
+    run = last && weekKey(addDays(`${last}T12:00`, 7)) === week ? run + 1 : 1;
+    streak = Math.max(streak, run); last = week;
+  }
+  return {
+    ...sum, since: all[0]?.startedAt, perWeek: sum.count / weeksIn(data, range, now), streak,
+    day: favourite(all.map((w) => new Date(w.startedAt).getDay())),
+    exerciseId: favourite(all.flatMap((w) => [...new Set(w.entries.map((e) => e.exerciseId))].filter((id) => doneSets(w, id).length))),
+  };
+}
+
+const addMuscles = (muscles, exercise, sets) => {
+  muscles[exercise.muscle] = (muscles[exercise.muscle] ?? 0) + sets;
+  for (const m of exercise.secondary) muscles[m] = (muscles[m] ?? 0) + sets / 2;
+};
+
+/** Geplante Sätze je Muskel für ein oder mehrere eigene Trainings, gezählt wie in summary(). */
+export function planMuscles(data, plans) {
+  const known = exerciseMap(data), result = {};
+  for (const item of plans.flatMap((p) => p.items)) {
+    const exercise = known.get(item.exerciseId);
+    if (exercise && exercise.muscle !== "cardio") addMuscles(result, exercise, item.sets);
+  }
+  return result;
+}
+/** Muskeln, die in einer solchen Zählung fehlen. */
+export const missingMuscles = (muscles) => Object.keys(MUSCLES).filter((m) => m !== "cardio" && !muscles[m]);
+
 /**
  * Alles über einen Zeitraum: { count, minutes, average (Minuten je Training), sets, volume, muscles{} }.
  * Nebenmuskeln zählen als halber Satz, Aufwärmsätze und Cardio nicht als Sätze.
@@ -74,8 +139,7 @@ export function summary(data, [from, to]) {
       if (exercise?.muscle === "cardio") continue;
       result.sets += sets.length;
       if (!exercise) continue;
-      result.muscles[exercise.muscle] = (result.muscles[exercise.muscle] ?? 0) + sets.length;
-      for (const m of exercise.secondary) result.muscles[m] = (result.muscles[m] ?? 0) + sets.length / 2;
+      addMuscles(result.muscles, exercise, sets.length);
     }
   }
   if (result.count) result.average = result.minutes / result.count;

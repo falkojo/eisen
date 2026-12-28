@@ -108,6 +108,7 @@ const areaHead = (page, act, label) => html`<div class="head big"><nav class="ar
 export const trainings = (data) => html`<section class="body first">${areaHead("trainings", "newPlan", "New workout")}
   ${data.plans.length > 0 && html`<div class="lines">${data.plans.map((p) => html`<div class="with-star" data-id="${p.id}"><i class="bin">${icon("trash")}</i><button class="row" data-act="go" data-to="plan-${p.id}"><span><b>${p.name}</b><small>${plural(p.items.length, "exercise", "exercises")}</small></span>${icon("next")}</button><button class="star" data-act="star" data-id="${p.id}" aria-pressed="${!p.offHome}" aria-label="Show ${p.name} on Home">${icon("star")}</button></div>`)}</div>`}
   ${!data.plans.length && html`<p class="empty">No workouts yet</p>`}
+  ${data.plans.length > 1 && planCard(data)}
 </section>`;
 
 /** Eigenes Training mit Startknopf. */
@@ -220,12 +221,13 @@ export function restSheet(data, w) {
 }
 
 export function plan(data, p, back) {
-  const known = exerciseMap(data);
+  const known = exerciseMap(data), muscles = stats.planMuscles(data, [p]);
   return html`${top("Workout", back)}
     <section class="body"><label class="field">Name<input id="plan-name" data-in="planName" value="${p.name}" maxlength="40" autocomplete="off"></label>
       ${p.items.length > 0 && sorter(p.items, known, (item, i) => html`<button class="row" data-act="planMenu" data-i="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${targetText(item, known.get(item.exerciseId))}</small></span></button>`)}
       <button class="btn wide" data-act="pickForPlan">Add exercises</button>
       ${p.items.length > 0 && html`<div class="pair"><button class="btn" data-act="startPlan" data-id="${p.id}">Start workout</button><button class="btn primary" data-act="savePlan">Save</button></div>`}
+      ${Object.keys(muscles).length > 0 && html`<h2>Muscles</h2>${muscleBars(muscles)}`}
       <button class="link quiet center" data-act="deletePlan" data-id="${p.id}">Delete workout</button></section>`;
 }
 
@@ -274,38 +276,94 @@ export function exercise(data, ex, metric, back) {
 
 /* ---------- Statistik ---------- */
 
-const PERIODS = { week: "Week", month: "Month", year: "Year" };
+const PERIODS = { week: "Week", month: "Month", year: "Year", all: "All" };
 const short = (n) => fmt(n, n < 100 ? 1 : 0);
 const FIGURES = {
-  count: ["Workouts", (s) => fmt(s.count)], minutes: ["Hours", (s) => short(s.minutes / 60)], average: ["Average", (s) => `${fmt(s.average, 0)} min`],
-  sets: ["Sets", (s) => fmt(s.sets)], volume: ["Lifted", (s) => `${fmt(s.volume, 0)} kg`],
+  count: ["Workouts", (s) => fmt(s.count)], minutes: ["Hours", (s) => short(s.minutes / 60)], volume: ["Lifted", (s) => `${fmt(s.volume, 0)} kg`],
 };
 const periodName = (kind, [from], offset) => {
   if (kind === "year") return String(from.getFullYear());
   if (kind === "month") return dateText(from, { month: "long", year: "numeric" });
   return offset === 0 ? "This week" : offset === 1 ? "Last week" : `${offset} weeks ago`;
 };
-/** Beschriftung unter den Balken. Wochen haben keine, die gewählte steht darüber. */
-const periodShort = (kind, [from]) => (kind === "year" ? from.getFullYear() : kind === "month" ? dateText(from, { month: "short" }) : "");
 /** Blättern in Zeiträumen. from: Beginn des gezeigten, vor das erste Training geht es nicht zurück. */
 const pager = (act, label, atEnd, from, done) => html`<div class="pager"><button class="round" data-act="${act}" data-d="1" aria-label="Back" ${!done.length || from <= Date.parse(done[0].startedAt) ? "disabled" : ""}>${icon("back")}</button><h2>${label}</h2><button class="round" data-act="${act}" data-d="-1" aria-label="Next" ${atEnd ? "disabled" : ""}>${icon("next")}</button></div>`;
 
-/** state: { kind, offset (gewählter Zeitraum), metric (was die Balken zeigen) } */
-export function statistics(data, { kind, offset, metric }) {
-  const now = new Date(), done = stats.finished(data);
+/** Balken je Muskel. muscles: { muskel: Sätze }, all: auch Muskeln ohne Sätze zeigen. */
+const muscleBars = (muscles, all = false) => {
+  const rows = Object.entries(MUSCLES).filter(([k]) => k !== "cardio" && (all || muscles[k])).map(([k, name]) => [name, muscles[k] ?? 0]).sort((a, b) => b[1] - a[1]), most = rows[0]?.[1] || 1;
+  return html`<div class="bars">${rows.map(([name, n]) => html`<div class="${n ? "" : "none"}"><span>${name}</span><div><i style="width:${(n / most) * 100}%"></i></div><b>${fmt(n, 1)}</b></div>`)}</div>`;
+};
+const perWeek = (muscles, weeks) => Object.fromEntries(Object.entries(muscles).map(([k, n]) => [k, n / weeks]));
+
+/** "+2", "−12 min" oder "=" gegenüber dem Zeitraum davor. */
+const change = (now, then, show) => {
+  const [a, b] = [show(now), show(then)];
+  return a === b ? "=" : `${now > then ? "+" : "−"}${show(Math.abs(now - then))}`;
+};
+const hours = (min) => `${Math.floor(Math.round(min) / 60)}:${String(Math.round(min) % 60).padStart(2, "0")}`;
+/** Kacheln der Statistik: Name, Einheit, Zahl als Text. */
+const TILES = {
+  count: ["Workouts", "", (n) => fmt(n)], minutes: ["Hours", "", hours],
+  average: ["Average", " min", (n) => fmt(n, 0)], volume: ["Lifted", " kg", (n) => fmt(n, 0)],
+};
+const partLabel = (kind, [from, to]) => {
+  if (kind !== "month") return dateText(from, kind === "week" ? { weekday: "short" } : { month: "narrow" });
+  const first = from.getDate(), last = new Date(to - 1).getDate();
+  return first === last ? first : `${first}–${last}`;
+};
+
+/** state: { kind, offset (gewählter Zeitraum), metric (was die Balken zeigen, null: passend zum Zeitraum) } */
+export function statistics(data, state) {
+  const { kind, offset } = state, now = new Date(), done = stats.finished(data);
   if (!done.length) return html`${top("Stats", "start")}<p class="empty">No workouts yet</p>`;
-  const SHOWN = 6, first = offset - (offset % SHOWN);
-  const columns = Array.from({ length: SHOWN }, (_, i) => first + SHOWN - 1 - i).map((n) => ({ n, range: stats.period(kind, n, now) })).map((c) => ({ ...c, sum: stats.summary(data, c.range) }));
-  const chosen = columns.find((c) => c.n === offset), sum = chosen.sum, before = stats.summary(data, stats.period(kind, offset + 1, now));
-  const most = Math.max(...columns.map((c) => c.sum[metric])) || 1, text = FIGURES[metric][1];
-  const muscles = Object.entries(MUSCLES).filter(([k]) => k !== "cardio").map(([k, name]) => [name, sum.muscles[k] ?? 0]).sort((a, b) => b[1] - a[1]), topSets = muscles[0][1] || 1;
-  return html`${top("Stats", "start")}<section class="body">
-    <div class="segments">${Object.entries(PERIODS).map(([k, name]) => html`<button data-act="statKind" data-m="${k}" aria-pressed="${k === kind}">${name}</button>`)}</div>
-    ${pager("statPage", periodName(kind, chosen.range, offset), offset === 0, chosen.range[0], done)}
-    <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b>${before.count > 0 && html`<small>prev. ${show(before)}</small>`}</button>`)}</div>
-    <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range, c.n)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] && (metric !== "volume" || c === chosen) ? text(c.sum).replace(/ (kg|min)$/, "") : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
-    ${sum.count > 0 && html`<h2>Sets per muscle</h2>
-    <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / topSets) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>`}</section>`;
+  const segments = html`<div class="segments">${Object.entries(PERIODS).map(([k, name]) => html`<button data-act="statKind" data-m="${k}" aria-pressed="${k === kind}">${name}</button>`)}</div>`;
+  if (kind === "all") return html`${top("Stats", "start")}<section class="body">${segments}${overallStats(data, now)}</section>`;
+
+  const metric = state.metric ?? (kind === "week" ? "minutes" : "count"), show = TILES[metric][2];
+  const range = stats.period(kind, offset, now), earlier = stats.period(kind, offset + 1, now), sum = stats.summary(data, range), then = stats.summary(data, stats.before(kind, offset, now));
+  const compared = stats.summary(data, earlier).count > 0, name = periodName(kind, range, offset), earlierName = periodName(kind, earlier, offset + 1);
+  const values = (r) => stats.parts(kind, r).map((part) => ({ part, value: stats.summary(data, part)[metric] }));
+  const bars = values(range), old = compared ? values(earlier) : [], most = Math.max(...bars.map((b) => b.value), ...old.map((b) => b.value)) || 1;
+  // Im Jahr ist über zwölf Balken nur für kurze Zahlen Platz.
+  const label = (n) => (!n ? "" : kind !== "year" ? show(n) : metric === "minutes" ? fmt(n / 60, 0) : metric === "volume" ? "" : show(n));
+  return html`${top("Stats", "start")}<section class="body">${segments}
+    ${pager("statPage", name, offset === 0, range[0], done)}
+    <div class="tiles">${Object.entries(TILES).map(([k, [title, unit, text]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><span><small>${title}</small>${compared && (k !== "average" || (sum.count > 0 && then.count > 0)) && html`<em class="${sum[k] > then[k] ? "up" : ""}">${change(sum[k], then[k], text)}</em>`}</span><b>${text(sum[k])}${unit && html`<small>${unit}</small>`}</b></button>`)}</div>
+    ${compared && html`<p class="versus">${offset ? `Compared with ${earlierName.replace("Last", "last")}` : `Compared with this time last ${kind}`}</p>`}
+    <div class="parts" role="img" aria-label="${TILES[metric][0]}, ${bars.map((b) => `${partLabel(kind, b.part)} ${show(b.value)}`).join(", ")}">${Array.from({ length: Math.max(bars.length, old.length) }, (_, i) => html`<div class="${bars[i] && now >= bars[i].part[0] && now < bars[i].part[1] ? "now" : ""}"><b>${label(bars[i]?.value)}</b><span>${compared && html`<i class="old" style="height:${((old[i]?.value ?? 0) / most) * 100}%"></i>`}<i style="height:${((bars[i]?.value ?? 0) / most) * 100}%"></i></span><small>${partLabel(kind, (bars[i] ?? old[i]).part)}</small></div>`)}</div>
+    ${compared && html`<div class="legend"><span><i></i>${name.replace(/ \d+$/, "")}</span><span><i class="old"></i>${earlierName.replace(/ \d+$/, "")}</span></div>`}
+    ${sum.count > 0 && html`<h2>Sets per muscle${kind !== "week" && " a week"}</h2>${muscleBars(kind === "week" ? sum.muscles : perWeek(sum.muscles, stats.weeksIn(data, range, now)), true)}`}</section>`;
+}
+
+/** Allgemeine Zahlen über alle Trainings. */
+function overallStats(data, now) {
+  const all = stats.overall(data, now), exercise = exerciseMap(data).get(all.exerciseId);
+  const rows = [
+    ["Average duration", `${fmt(all.average, 0)} min`], ["Workouts a week", fmt(all.perWeek, 1)], ["Sets a workout", fmt(all.sets / all.count, 0)],
+    ["Longest streak", plural(all.streak, "week", "weeks")], ["Favourite day", dateText(new Date(2026, 1, 1 + all.day), { weekday: "long" })], exercise && ["Favourite exercise", exercise.name],
+  ].filter(Boolean);
+  return html`<dl class="figures all">${[["Workouts", fmt(all.count)], ["Hours", fmt(all.minutes / 60, 0)], ["Lifted", html`${fmt(all.volume, 0)}<small> kg</small>`]].map(([k, n]) => html`<div><dt>${k}</dt><dd>${n}</dd></div>`)}</dl>
+    <div class="lines facts">${rows.map(([k, n]) => html`<div class="row"><span>${k}</span><b>${n}</b></div>`)}</div>
+    <h2>Sets per muscle a week</h2>${muscleBars(perWeek(all.muscles, stats.weeksIn(data, [new Date(0), now], now)), true)}`;
+}
+
+/* ---------- Plan aus mehreren eigenen Trainings ---------- */
+
+/** Die Trainings im Plan. Ohne eigene Auswahl sind es die ersten drei. */
+export const inPlan = (data) => (Array.isArray(data.settings.plan) ? data.plans.filter((p) => data.settings.plan.includes(p.id)) : data.plans.slice(0, 3));
+const TOTAL_MUSCLES = Object.keys(MUSCLES).length - 1;
+const planCard = (data) => {
+  const missing = stats.missingMuscles(stats.planMuscles(data, inPlan(data))).length;
+  return html`<button class="card plan-card" data-act="go" data-to="plan"><span><b>Plan</b><small>${missing ? `${TOTAL_MUSCLES - missing} of ${TOTAL_MUSCLES} muscles` : "All muscles"}</small>${icon("next")}</span></button>`;
+};
+export function combined(data) {
+  const chosen = inPlan(data), muscles = stats.planMuscles(data, chosen), missing = stats.missingMuscles(muscles);
+  return html`${top("Plan", "trainings")}<section class="body">
+    <div class="lines">${data.plans.map((p) => html`<button class="row" data-act="togglePlan" data-id="${p.id}" aria-pressed="${chosen.includes(p)}"><span><b>${p.name}</b></span><i class="mark">${chosen.includes(p) && icon("check")}</i></button>`)}</div>
+    ${chosen.length > 0 && html`<h2>${missing.length ? "Missing" : "All muscles covered"}</h2>
+    ${missing.length > 0 && html`<div class="wrap missing">${missing.map((m) => html`<button data-act="showMuscle" data-m="${m}">${MUSCLES[m]}</button>`)}</div>`}
+    ${missing.length < TOTAL_MUSCLES && html`<h2>Sets per muscle</h2>${muscleBars(muscles)}`}`}</section>`;
 }
 
 /* ---------- Einstellungen ---------- */

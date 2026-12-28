@@ -10,7 +10,7 @@ import * as views from "./views.js";
 import { initWheel, placeWheels } from "./wheel.js";
 
 const $ = (id) => document.getElementById(id);
-const filter = { q: "", muscle: "" }, statState = { kind: "week", offset: 0, metric: "count" }, days = { open: {}, all: false };
+const filter = { q: "", muscle: "" }, statState = { kind: "week", offset: 0, metric: null }, days = { open: {}, all: false };
 const DEMO = document.documentElement.dataset.demo !== undefined;
 let calendarBack = 0, picker = null, metric = null, freshId = null, route = {}, trail = [];
 
@@ -32,6 +32,7 @@ function content() {
   if (page === "bearbeiten" && workoutById(id)) return views.workout(data, workoutById(id), true);
   if (page === "verlauf" && workoutById(id)) return id === freshId ? views.finishedSummary(data, workoutById(id)) : views.history(data, workoutById(id), trail.at(-2) ?? "start");
   if (page === "plan" && planById(id)) return views.plan(data, planById(id), "trainings");
+  if (page === "plan" && !id && data.plans.length) return views.combined(data);
   if (page === "trainings") return views.trainings(data);
   if (page === "uebungen") return views.exercises(data, filter);
   if (page === "statistik") return views.statistics(data, statState);
@@ -414,6 +415,11 @@ const actions = {
     if (!(await ask("Delete workout?", "Your past workouts are kept.", "Delete", true))) return;
     store.data.plans = store.data.plans.filter((p) => p.id !== id); store.flush(); go("trainings");
   },
+  showMuscle: ({ m }) => { filter.q = ""; filter.muscle = m; go("uebungen"); },
+  togglePlan: ({ id }) => {
+    const { data } = store, ids = views.inPlan(data).map((p) => p.id);
+    data.settings.plan = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]; keepScroll(commit);
+  },
   planMenu: ({ i }) => openMenu({ where: "plan", item: planById(route.id).items[+i] }),
   pickForPlan: () => openPicker((ids) => { planById(route.id).items.push(...ids.map((exerciseId) => ({ exerciseId, ...model.targets(store.data, exerciseId) }))); }),
   pickForWorkout: () => openPicker((exerciseIds) => {
@@ -443,7 +449,6 @@ const actions = {
   statistics: () => { statState.kind = "week"; statState.offset = 0; go("statistik"); },
   statKind: ({ m }) => { statState.kind = m; statState.offset = 0; keepScroll(render); },
   statMetric: ({ m }) => { statState.metric = m; keepScroll(render); },
-  statPick: ({ n }) => { statState.offset = +n; keepScroll(render); },
   statPage: ({ d }) => { statState.offset = Math.max(0, statState.offset + +d); keepScroll(render); },
   foldMonth: ({ m }) => { days.open[m] = !days.open[m]; keepScroll(render); },
   allMonths: () => { days.all = true; keepScroll(render); },

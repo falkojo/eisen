@@ -211,3 +211,31 @@ test("Beispieltrainings nutzen nur bekannte Übungen", () => {
 test("Service Worker ist aktuell (sonst: npm run release)", () => {
   assert.equal(readFileSync(new URL("../app/sw.js", import.meta.url), "utf8"), stamped());
 });
+
+test("Teile von Woche, Monat und Jahr", () => {
+  const at = new Date(2026, 11, 28, 16), days = (kind) => s.parts(kind, s.period(kind, 0, at)).map(([a, b]) => Math.round((b - a) / 86400000));
+  assert.deepEqual(days("week"), [1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(days("month"), [7, 7, 7, 7, 3]);
+  assert.deepEqual(days("year"), [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
+});
+
+test("Vergleich nur bis zum gleichen Punkt, solange der Zeitraum läuft", () => {
+  const now = new Date(2026, 11, 28, 16);
+  assert.deepEqual(s.before("week", 0, now), [new Date(2026, 11, 21), new Date(2026, 11, 21, 16)]);
+  assert.deepEqual(s.before("week", 1, now), [new Date(2026, 11, 14), new Date(2026, 11, 21)]);
+  assert.deepEqual(s.before("month", 0, new Date(2026, 2, 31, 9))[1], new Date(2026, 2, 1));
+});
+
+test("Allgemeine Zahlen und Serie", () => {
+  const d = m.emptyData();
+  for (const day of ["2026-11-30", "2026-12-07", "2026-12-08", "2026-12-21"]) d.workouts.push(workout(day, `${day}T18:00`, { [B]: [set(50, 5)] }));
+  const all = s.overall(d, new Date("2026-12-28T00:00"));
+  assert.deepEqual([all.count, all.streak, all.day, all.exerciseId, all.perWeek], [4, 2, 1, B, 1]);
+});
+
+test("Muskeln eines Plans", () => {
+  const d = m.emptyData(), a = m.newPlan("A", [{ exerciseId: B, sets: 4 }]), b = m.newPlan("B", [{ exerciseId: "plank", sets: 3 }]);
+  assert.deepEqual(s.planMuscles(d, [a, b]), { brust: 4, trizeps: 2, schultern: 2, core: 3 });
+  const missing = s.missingMuscles(s.planMuscles(d, [a, b]));
+  assert.ok(missing.includes("ruecken") && !missing.includes("core") && !missing.includes("cardio"));
+});
