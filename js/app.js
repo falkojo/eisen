@@ -1,6 +1,7 @@
 // Navigation, Aktionen, Pausentimer.
 import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
+import { celebrate, grow } from "./flame.js";
 import { exerciseHistory } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
@@ -12,7 +13,7 @@ import { initWheel, placeWheels } from "./wheel.js";
 const $ = (id) => document.getElementById(id);
 const filter = { q: "", muscle: "" }, statState = { kind: "week", offset: 0, metric: null }, days = { open: {}, all: false };
 const DEMO = document.documentElement.dataset.demo !== undefined;
-let calendarBack = 0, picker = null, metric = null, freshId = null, celebrate = false, route = {}, trail = [];
+let calendarBack = 0, picker = null, metric = null, freshId = null, fresh = false, route = {}, trail = [];
 
 /* ---------- Navigation ---------- */
 
@@ -26,14 +27,15 @@ const workoutById = (id) => store.data.workouts.find((w) => w.id === id);
 /** Das Training, das die aktuelle Seite bearbeitet: das laufende oder ein altes. */
 const current = () => (route.page === "bearbeiten" ? workoutById(route.id) : store.data.active);
 
+/** Wunsch nach weniger Bewegung in den Einstellungen des Handys. */
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 function content() {
   const { data } = store, { page, id } = route;
   if (page === "training" && data.active) return views.workout(data, data.active, false);
   if (page === "bearbeiten" && workoutById(id)) return views.workout(data, workoutById(id), true);
   if (page === "verlauf" && id === freshId && workoutById(id)) {
-    const party = celebrate;
-    celebrate = false; // nur beim ersten Zeichnen
-    return views.finishedSummary(data, workoutById(id), party);
+    return views.finishedSummary(data, workoutById(id), fresh && !calm());
   }
   if (page === "verlauf" && workoutById(id)) return views.history(data, workoutById(id), trail.at(-2) ?? "start");
   if (page === "plan" && planById(id)) return views.plan(data, planById(id), "trainings");
@@ -66,6 +68,14 @@ function render() {
   if (store.data.active) $("resume-name").textContent = store.data.active.name;
   if ($("chart")) drawChart();
   tick();
+  if (fresh && route.page === "verlauf") { fresh = false; if (!calm()) animateFlames(); } // nur beim ersten Zeichnen
+}
+
+/** Nach dem Beenden: die Feier, wenn das Wochenziel erreicht ist, sonst wächst die Flamme ein Stück. */
+function animateFlames() {
+  const done = document.querySelector(".finished"), party = document.querySelector(".party"), flame = done?.querySelector(".fire");
+  if (party) celebrate(party, flame);
+  else if (flame) grow(flame, Number(done.dataset.from), Number(done.dataset.to));
 }
 
 function drawChart() {
@@ -481,7 +491,6 @@ const actions = {
   statPage: ({ d }) => { statState.offset = Math.max(0, statState.offset + +d); keepScroll(render); },
   foldMonth: ({ m }) => { days.open[m] = !days.open[m]; keepScroll(render); },
   allMonths: () => { days.all = true; keepScroll(render); },
-  endParty: () => document.querySelector(".party").remove(),
   calendar: () => { calendarBack = 0; openSheet(views.calendar(store.data, 0)); },
   calendarPage: ({ d }) => { calendarBack = Math.max(0, calendarBack + +d); $("sheet").innerHTML = views.calendar(store.data, calendarBack); },
 
@@ -532,7 +541,7 @@ const actions = {
     finished.goal = store.data.settings.weekGoal;
     store.data.workouts.push(finished); store.data.active = null; store.flush();
     navigator.storage?.persist?.().catch(() => {});
-    freshId = finished.id; celebrate = true; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
+    freshId = finished.id; fresh = true; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
   },
   discard: async () => {
     if (!(await ask("Delete workout?", "All sets of this workout will be lost.", "Delete", true))) return;
