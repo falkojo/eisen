@@ -189,7 +189,7 @@ export function finishedSummary(data, w) {
       <h1 aria-label="${inARow(weeks)}"><span class="count-up">${first && html`<s>${weeks - 1}</s>`}<b>${weeks}</b></span><small>${weeks === 1 ? "week" : "weeks"} in a row</small></h1>
       ${first && weeks > 1 && STAGES.includes(weeks) && html`<p class="unlocked">New flame</p>`}
       ${weekRow(done, w.startedAt, "inert")}
-      <p>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}, ${count >= data.settings.weekGoal ? "weekly goal reached" : `${data.settings.weekGoal - count} more to your weekly goal`}</p>
+      <p><span>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`},&nbsp;</span><span>${count >= data.settings.weekGoal ? "weekly goal reached" : `${data.settings.weekGoal - count} more to your weekly goal`}</span></p>
       <dl><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
       <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>`;
 }
