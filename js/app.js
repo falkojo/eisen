@@ -5,8 +5,7 @@ import { exerciseHistory } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSwipe } from "./swipe.js";
-import { TEMPLATES, templateItems } from "./templates.js";
-import { ask, clock, closeSheet, freeToast, hideToast, html, icon, lineChart, openSheet, parseNum, toast } from "./ui.js";
+import { ask, clock, closeSheet, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, parseNum, toast } from "./ui.js";
 import * as views from "./views.js";
 import { initWheel, placeWheels } from "./wheel.js";
 
@@ -176,8 +175,9 @@ function completeSet(w, entry, set, at = Date.now()) {
   const next = model.nextInSuperset(w.entries, entry, set);
   if (next) return next;
   // Nach dem letzten Satz einer Übung zählt schon die Pause der nächsten.
-  const restSec = model.restOf(w.entries, model.currentEntry(w));
-  if (restSec && w.entries.some((x) => x.sets.some((y) => !y.done))) {
+  const restSec = model.restNow(w);
+  // Ein freies Training geht nach dem letzten Satz meist mit einer neuen Übung weiter, also läuft auch dort die Pause.
+  if (restSec && (!w.planId || w.entries.some((x) => x.sets.some((y) => !y.done)))) {
     w.rest = { endsAt: at + restSec * 1000, total: restSec };
     lastSecond = Math.ceil((w.rest.endsAt - Date.now()) / 1000);
   }
@@ -193,12 +193,15 @@ function announce(next) {
 /** Zuletzt durch Eintippen abgehakter Satz. Ein Tippen auf den Haken direkt danach soll ihn nicht wieder öffnen. */
 let auto = { set: null, at: 0 };
 /** Wiederholungen eingetragen und Gewicht vorhanden: Satz ist fertig, die Pause läuft. Ändert nur die Zeile, damit der Fokus bleibt. */
-function finishTypedSet(el) {
+function finishTypedSet(el, to) {
   const { active, settings } = store.data, { e, s, key } = el.dataset;
-  if (!settings.autoRest || route.page !== "training" || !active || !el.isConnected || !el.dataset.typed) return;
+  if (!settings.autoRest || route.page !== "training" || !active || !el.isConnected) return;
+  const row = el.closest(".set");
+  if (key === "reps" && el.dataset.typed) row.dataset.reps = "1";
+  // Wer noch in derselben Zeile bleibt, etwa um das Gewicht zu ändern, ist nicht fertig.
+  if ((!el.dataset.typed && !row.dataset.reps) || row.contains(to)) return;
   delete el.dataset.typed;
-  const row = el.closest(".set"), entry = active.entries[+e], set = entry?.sets[+s], type = model.exerciseMap(store.data).get(entry?.exerciseId)?.type ?? "weight";
-  if (key === "reps") row.dataset.reps = "1";
+  const entry = active.entries[+e], set = entry?.sets[+s], type = model.exerciseMap(store.data).get(entry?.exerciseId)?.type ?? "weight";
   if (!set || set.done || type === "time" || !row.dataset.reps || !set.reps || (type === "weight" && set.weight === null)) return;
   set.weight ??= 0; set.seconds = 0;
   const next = completeSet(active, entry, set);
@@ -206,7 +209,7 @@ function finishTypedSet(el) {
   row.classList.add("done"); row.querySelector(".tick").setAttribute("aria-pressed", "true");
   const all = active.entries.flatMap((x) => x.sets);
   $("progress").style.width = `${(all.filter((x) => x.done).length / all.length) * 100}%`;
-  $("rest-now").textContent = views.restText(model.restOf(active.entries, model.currentEntry(active)));
+  $("rest-now").textContent = views.restLabel(active);
   entry.sets.forEach((x, i) => { for (const k of ["weight", "reps"]) { const field = $(`f-${e}-${i}-${k}`); if (field && !x.done) field.placeholder = suggest(active, entry, x)?.[k] ?? ""; } });
   unlockAudio(); store.flush(); tick(); announce(next);
 }
@@ -281,6 +284,20 @@ function itemMenu() {
   return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" ? null : item.restSec, wheel: menu.wheel, goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
     link: next ? { name: name(next), on: model.isLinked(list, i) } : null });
 }
+/** Verwirft das laufende Training aus der Leiste unten, "Undo" holt es zurück. */
+function dropActive() {
+  const { active } = store.data;
+  store.data.active = null; keepScroll(commit); tick();
+  toast("Workout deleted", { label: "Undo", run: () => { store.data.active ??= active; keepScroll(commit); tick(); } });
+}
+
+/** Löscht ein eigenes Training. Was damit trainiert wurde, bleibt. */
+function dropPlan(id) {
+  const { plans } = store.data, i = plans.findIndex((p) => p.id === id), [plan] = plans.splice(i, 1);
+  keepScroll(commit);
+  toast(`${plan.name} deleted`, { label: "Undo", run: () => { store.data.plans.splice(i, 0, plan); keepScroll(commit); } });
+}
+
 /** Nimmt eine Übung aus dem Training oder Plan. "Undo" setzt sie samt Sätzen und Supersatz zurück. */
 function removeItem(i) {
   const list = menuList(), w = route.page === "plan" ? null : current(), [item] = list.splice(i, 1), { group } = item;
@@ -320,6 +337,7 @@ function turnRest(id, sec) {
   const { data } = store, w = data.active;
   if (id === "now") {
     const now = model.currentEntry(w);
+    if (!now) w.restSec = sec;
     for (const x of w.entries) if (x === now || (now.group && x.group === now.group)) x.restSec = sec;
   } else {
     const { item } = menu, { exerciseId } = item;
@@ -333,7 +351,7 @@ function turnRest(id, sec) {
 }
 /** Das Rad steht: Anzeige erneuern und eine laufende Pause anpassen. Schon vergangene Zeit bleibt vergangen. */
 function restTurned() {
-  const w = store.data.active, sec = route.page === "training" && w?.rest && model.restOf(w.entries, model.currentEntry(w));
+  const w = store.data.active, sec = route.page === "training" && w?.rest && model.restNow(w);
   if (sec === 0) delete w.rest;
   else if (sec && sec !== w.rest.total) {
     w.rest.endsAt += (sec - w.rest.total) * 1000; w.rest.total = sec;
@@ -378,14 +396,10 @@ const actions = {
   closeSheet: () => { closeSheet(); },
   startPlan: ({ id }) => begin(planById(id)),
   startFree: () => begin(null),
-  templateInfo: ({ id }) => openSheet(views.templateInfo(store.data, TEMPLATES.find((t) => t.id === id))),
   details: () => { freshId = null; render(); scrollTo(0, 0); },
-  template: ({ id }) => {
-    for (const [name, items] of TEMPLATES.find((t) => t.id === id).plans)
-      store.data.plans.push(model.newPlan(name, templateItems(items)));
-    closeSheet(); commit(); scrollTo(0, 0); toast("Added");
-  },
   newPlan: () => { const p = model.newPlan(NEW_NAME); store.data.plans.push(p); store.flush(); go(`plan-${p.id}`); },
+  // Gespeichert ist längst alles, der Knopf schließt das Erstellen sichtbar ab.
+  savePlan: () => { store.flush(); go("trainings"); toast("Saved"); },
   // Neue Trainings stehen auf der Startseite, bis der Stern aus ist.
   star: ({ id }) => { const p = planById(id); if (p.offHome) delete p.offHome; else p.offHome = true; keepScroll(commit); },
   deletePlan: async ({ id }) => {
@@ -395,8 +409,10 @@ const actions = {
   planMenu: ({ i }) => openMenu({ where: "plan", item: planById(route.id).items[+i] }),
   pickForPlan: () => openPicker((ids) => { planById(route.id).items.push(...ids.map((exerciseId) => ({ exerciseId, ...model.targets(store.data, exerciseId) }))); }),
   pickForWorkout: () => openPicker((exerciseIds) => {
-    const w = current(), at = new Date(w.startedAt);
-    w.entries.push(...exerciseIds.map((exerciseId) => model.newEntry(store.data, { exerciseId }, at)));
+    const w = current(), at = new Date(w.startedAt), entries = exerciseIds.map((exerciseId) => model.newEntry(store.data, { exerciseId }, at));
+    // Vor der ersten Übung oben gewählte Pause. Übungen ohne Pause wie Cardio behalten das.
+    if (w.restSec != null) for (const x of entries) if (x.restSec) x.restSec = w.restSec;
+    w.entries.push(...entries);
   }),
   pick: ({ id }) => { const c = picker.chosen; c.includes(id) ? c.splice(c.indexOf(id), 1) : c.push(id); pickResults(); pickLabel(); },
   pickFilter: ({ m }) => { picker.muscle = m; for (const b of $("sheet").querySelectorAll(".chips button")) b.setAttribute("aria-pressed", b.dataset.m === m); pickResults(); },
@@ -456,7 +472,7 @@ const actions = {
   menuRemove: () => removeItem(menuList().indexOf(menu.item)),
   timer: () => openMenu({ where: "rest" }),
   // Die laufende Pause unten: im Training öffnet sie das Drehrad, sonst führt der Link dorthin.
-  restBar: () => { if (route.page === "training" && !store.data.active.work && store.data.active.entries.length) actions.timer(); },
+  restBar: () => { if (route.page === "training" && !store.data.active.work) actions.timer(); },
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total + +d, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
   restSkip: () => { delete store.data.active.rest; store.flush(); tick(); },
 
@@ -466,7 +482,7 @@ const actions = {
     if (open && !(await ask("Finish workout?", open === 1 ? "One set is still open and will not be saved." : `${open} sets are still open and will not be saved.`, "Finish"))) return;
     // Vergessen zu beenden: dann zählt der letzte Satz als Ende.
     const last = Math.max(...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? last : Date.now();
-    const { rest, work, ...finished } = model.finishWorkout(w, new Date(end));
+    const { rest, work, restSec, restOff, ...finished } = model.finishWorkout(w, new Date(end));
     store.data.workouts.push(finished); store.data.active = null; store.flush();
     navigator.storage?.persist?.().catch(() => {});
     freshId = finished.id; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
@@ -510,7 +526,7 @@ initSort((order) => {
   if ($("sheet").open) drawMenu();
 });
 
-initSwipe(removeItem);
+initSwipe((item) => (item.id === "resume" ? dropActive() : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
 
 /* ---------- Eingaben (data-in) ---------- */
 
@@ -522,6 +538,16 @@ const inputs = {
     const { e, s, key } = el.dataset, entry = current().entries[+e], set = entry.sets[+s], ex = model.exerciseMap(store.data).get(entry.exerciseId);
     if (!el.value.trim() && !set.done) set[key] = null;
     else set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value) * (key === "seconds" ? views.timeUnit(ex) : 1));
+    // Wiederholungen eingetragen, Gewicht noch blass: das blasse Gewicht gilt.
+    if (key === "reps" && set.reps && set.weight === null) {
+      const weight = suggest(current(), entry, set)?.weight;
+      if (weight != null) { set.weight = weight; $(`f-${e}-${s}-weight`).value = inputText(weight); }
+    }
+  },
+  restOn: (el) => {
+    const w = store.data.active;
+    if (el.checked) delete w.restOff; else { w.restOff = true; delete w.rest; }
+    keepScroll(commit); drawMenu(); tick();
   },
   menuGoal: (el) => {
     const { item } = menu, ex = model.exerciseMap(store.data).get(item.exerciseId);
@@ -543,7 +569,7 @@ const inputs = {
 };
 document.addEventListener("input", (e) => { const fn = inputs[e.target.dataset?.in]; if (fn) { fn(e.target); store.saveSoon(); } });
 document.addEventListener("focusin", (e) => { if (e.target.matches?.(".set input")) setTimeout(() => e.target.select(), 0); });
-document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "set") finishTypedSet(e.target); });
+document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "set") finishTypedSet(e.target, e.relatedTarget); });
 
 /* ---------- Start ---------- */
 

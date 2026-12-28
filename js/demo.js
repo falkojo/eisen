@@ -1,6 +1,12 @@
 // Beispieldaten für die Vorschau: zehn Wochen Push, Pull, Beine mit steigenden Gewichten.
 import { emptyData, exerciseMap, newPlan } from "./model.js";
-import { TEMPLATES, templateItems } from "./templates.js";
+
+// [Name, Übungen], Übung: [id, Sätze, Wdh. von, Wdh. bis, Pause in Sekunden, Aufwärmsätze]
+export const PLANS = [
+  ["Push", [["bankdruecken-lh", 4, 6, 10, 150, 2], ["schraegbank-kh", 3, 8, 12, 120], ["butterfly", 2, 10, 15, 90], ["seitheben-kabel", 4, 12, 20, 75], ["trizeps-ueberkopf", 3, 10, 15, 75], ["trizepsdruecken-seil", 2, 10, 15, 75]]],
+  ["Pull", [["latzug", 4, 8, 12, 120, 2], ["rudern-brustgestuetzt", 4, 8, 12, 120], ["ueberzuege-kabel", 2, 10, 15, 90], ["reverse-butterfly", 3, 12, 20, 75], ["curls-schraegbank", 3, 8, 12, 75], ["hammercurls", 2, 10, 15, 75]]],
+  ["Legs", [["kniebeuge", 4, 6, 10, 180, 2], ["rdl", 3, 8, 12, 150], ["beinstrecker", 3, 10, 15, 90], ["beinbeuger-sitzend", 3, 10, 15, 90], ["hip-thrust", 2, 8, 12, 120], ["wadenheben-stehend", 5, 8, 15, 75]]],
+];
 
 const START = {
   "bankdruecken-lh": [65, 2.5], "schraegbank-kh": [20, 1], butterfly: [35, 1.25], "seitheben-kabel": [5, 0.5], "trizeps-ueberkopf": [15, 1.25], "trizepsdruecken-seil": [17.5, 1.25],
@@ -10,8 +16,8 @@ const START = {
 
 export function demoData(now = new Date()) {
   const data = emptyData();
-  data.plans = TEMPLATES[0].plans.map(([name, items]) =>
-    newPlan(name, templateItems(items)));
+  data.plans = PLANS.map(([name, items]) =>
+    newPlan(name, items.map(([exerciseId, sets, repsMin, repsMax, restSec, warmup = 0]) => ({ exerciseId, sets, repsMin, repsMax, restSec, warmup }))));
   const known = exerciseMap(data);
   let n = 0;
   for (let week = 10; week >= 0; week--) {
