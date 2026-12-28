@@ -2,7 +2,7 @@
 import { MUSCLES } from "./exercises.js";
 import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, suggestion, workSets } from "./model.js";
 import * as stats from "./stats.js";
-import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeText } from "./ui.js";
+import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
 
 const exerciseName = (known, id) => known.get(id)?.name ?? "Deleted exercise";
@@ -144,7 +144,8 @@ export function workout(data, w, editing) {
   return html`<header class="top live"><button class="round" data-act="go" data-to="${editing ? `verlauf-${w.id}` : "start"}" aria-label="Back">${icon("back")}</button>
       <div class="bubbles">${editing ? html`${more}<button class="btn" data-act="editDone">Done</button>` : html`<button class="rest-pill ${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon("timer")}<span id="rest-now">${restLabel(w)}</span></button>${more}`}</div>
       ${!editing && html`<i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i>`}</header>
-    <section class="body"><div class="name"><h1>${w.name}</h1>${editing ? html`<span>${dateText(w.startedAt)}</span>` : html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}</div>
+    <section class="body"><div class="name"><h1>${w.name}</h1>${editing ? html`<span>${dateText(w.startedAt)}</span>` : html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
+        <p>${editing ? `${timeOfDay(w.startedAt)} to ${timeOfDay(w.endedAt)}` : `Started ${timeOfDay(w.startedAt)}`}</p></div>
       ${w.entries.map((entry, e) => entryCard(data, known, w, entry, e, editing))}
       <button class="btn wide ${w.entries.length ? "" : "primary"}" data-act="pickForWorkout">Add exercises</button>
       ${!editing && w.entries.length > 0 && html`<button class="btn primary wide" data-act="finish">Finish workout</button>`}
@@ -177,7 +178,7 @@ export function history(data, w, back) {
   const known = exerciseMap(data), sets = w.entries.flatMap(workSets), moved = stats.volume(sets);
   return html`${top(w.name, back)}
     <section class="body"><p class="lead">${dateText(w.startedAt, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-      <dl class="figures"><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div><div><dt>Sets</dt><dd>${sets.length}</dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
+      <dl class="figures thirds"><div><dt>Start</dt><dd>${timeOfDay(w.startedAt)}</dd></div><div><dt>End</dt><dd>${timeOfDay(w.endedAt)}</dd></div><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div><div><dt>Sets</dt><dd>${sets.length}</dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
       <h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${workSets(e).map((s) => setText(known.get(e.exerciseId)?.type, s)).join(", ") || "Warm-up only"}</small></span></button>`)}</div>
       <button class="btn wide" data-act="go" data-to="bearbeiten-${w.id}">Edit</button>
       <button class="link quiet center" data-act="deleteWorkout" data-id="${w.id}">Delete workout</button></section>`;
@@ -273,7 +274,7 @@ export function exercise(data, ex, metric, back) {
 const PERIODS = { week: "Week", month: "Month", year: "Year" };
 const short = (n) => fmt(n, n < 100 ? 1 : 0);
 const FIGURES = {
-  count: ["Workouts", (s) => fmt(s.count)], minutes: ["Hours", (s) => short(s.minutes / 60)],
+  count: ["Workouts", (s) => fmt(s.count)], minutes: ["Hours", (s) => short(s.minutes / 60)], average: ["Average", (s) => `${fmt(s.average, 0)} min`],
   sets: ["Sets", (s) => fmt(s.sets)], volume: ["Lifted", (s) => `${fmt(s.volume, 0)} kg`],
 };
 const periodName = (kind, [from], offset) => {
@@ -299,7 +300,7 @@ export function statistics(data, { kind, offset, metric }) {
     <div class="segments">${Object.entries(PERIODS).map(([k, name]) => html`<button data-act="statKind" data-m="${k}" aria-pressed="${k === kind}">${name}</button>`)}</div>
     ${pager("statPage", periodName(kind, chosen.range, offset), offset === 0, chosen.range[0], done)}
     <div class="tiles">${Object.entries(FIGURES).map(([k, [name, show]]) => html`<button data-act="statMetric" data-m="${k}" aria-pressed="${k === metric}"><small>${name}</small><b>${show(sum)}</b>${before.count > 0 && html`<small>prev. ${show(before)}</small>`}</button>`)}</div>
-    <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range, c.n)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] && (metric !== "volume" || c === chosen) ? text(c.sum).replace(" kg", "") : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
+    <div class="columns">${columns.map((c) => html`<button data-act="statPick" data-n="${c.n}" aria-pressed="${c.n === offset}" aria-label="${periodName(kind, c.range, c.n)}, ${text(c.sum)} ${FIGURES[metric][0]}"><b>${c.sum[metric] && (metric !== "volume" || c === chosen) ? text(c.sum).replace(/ (kg|min)$/, "") : ""}</b><i style="height:${(c.sum[metric] / most) * 120}px"></i><small>${periodShort(kind, c.range)}</small></button>`)}</div>
     ${sum.count > 0 && html`<h2>Sets per muscle</h2>
     <div class="bars">${muscles.map(([name, n]) => html`<div><span>${name}</span><div><i style="width:${(n / topSets) * 100}%"></i></div><b>${fmt(n)}</b></div>`)}</div>`}</section>`;
 }

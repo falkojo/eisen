@@ -77,6 +77,7 @@ test("Verlauf und Rekorde", () => {
 
 test("Wochensätze: Woche beginnt Montag, Nebenmuskeln halb", () => {
   const week = s.summary(data(), s.period("week", 0, new Date("2026-12-27T12:00")));
+  assert.equal(week.average, week.minutes / week.count);
   assert.deepEqual(week, { count: 2, minutes: 0, sets: 5, volume: 82.5 * 5 + 640 + 800, muscles: { brust: 4, trizeps: 2, schultern: 2, core: 1 } });
   assert.equal(s.weekKey(new Date("2027-01-01T12:00")), "2026-12-28");
 });
