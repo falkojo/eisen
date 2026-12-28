@@ -62,7 +62,7 @@ const spring = (t, pace, bounce) => {
 /** Stoß, der ausschwingt: beginnt und endet bei 0. */
 const kick = (t, pace, fade) => (t <= 0 ? 0 : Math.exp(-fade * t) * Math.sin(pace * t));
 
-const MARGIN = 40, FIELD = { x: 100 + 2 * MARGIN, y: 120 + 2 * MARGIN };
+const MARGIN = 70, FIELD = { x: 100 + 2 * MARGIN, y: 120 + 2 * MARGIN };
 /** Ab diesem Radius brennt die ganze Flamme. */
 const BURNT = 190;
 const FINE = [split(SMALL), split(LARGE)];
@@ -166,13 +166,29 @@ export function grow(el, from, to) {
   });
 }
 
+/** Wert zur Zeit t aus Stützpunkten [Zeit, Wert, Verlauf dorthin]. "out" startet schlagartig, "in" kommt schnell an. */
+const EASE = { soft: smooth, out: (x) => 1 - (1 - x) ** 3, in: (x) => x * x };
+function track(t, keys) {
+  const i = keys.findIndex(([at]) => at > t);
+  if (i < 0) return keys.at(-1)[1];
+  if (i === 0) return keys[0][1];
+  const [from, a] = keys[i - 1], [to, b, ease = "soft"] = keys[i];
+  return mix(a, b, EASE[ease](between(t, from, to)));
+}
+
 /**
- * Zwei Fassungen der Feier, Zeiten in Sekunden. duck: Anteil, um den sich die Flamme vor dem Sprung duckt, light: wann die
- * kleine und die große Flamme Feuer fangen, burn: wie lange die Farbe bis zur Spitze braucht, air: Dauer des Sprungs.
+ * Zwei Fassungen der Feier, Zeiten in Sekunden. tall: Streckung der Flamme (unter 1 geduckt), light: wann die kleine und die
+ * große Flamme Feuer fangen, burn: wie lange die Farbe bis zur Spitze braucht, air: Sprung von bis, hit: wenn die Zahl anspringt.
  */
 export const STYLES = {
-  calm: { duck: 0.06, ducked: [0.5, 1], light: [0.95, 1.2], burn: 0.62, stretch: 0.075, jump: 0, air: 0, wind: 0.85, glow: [1, 2.2], roll: [1.75, 3.35], leave: 4.3, end: 5.4 },
-  lively: { duck: 0.18, ducked: [0.4, 0.8], light: [0.78, 0.88], burn: 0.3, stretch: 0.16, jump: 16, air: 0.46, wind: 1.25, glow: [0.78, 1.2], roll: [1.2, 2.5], leave: 3.7, end: 4.7 },
+  calm: {
+    tall: [[0.5, 1], [0.86, 0.82], [0.96, 0.81], [1.26, 1.17, "out"], [1.62, 0.965], [1.95, 1.015], [2.25, 1]],
+    light: [0.84, 1.02], burn: 0.5, stretch: 0.05, jump: 0, air: [0, 0], hit: 1.2, wind: 0.85, glow: [0.95, 2], roll: [1.3, 2.9], leave: 4, end: 5.1,
+  },
+  lively: {
+    tall: [[0.42, 1], [0.6, 0.52], [0.78, 0.48], [0.88, 1.26, "out"], [1.06, 1], [1.27, 1.16, "in"], [1.35, 0.56, "out"], [1.47, 0.53], [1.63, 1.42, "out"], [1.84, 1.3], [2.06, 0.9], [2.28, 1.04], [2.5, 1]],
+    light: [0.58, 0.68], burn: 0.36, stretch: 0.05, jump: 44, air: [0.8, 1.29], hit: 1.29, wind: 1.2, glow: [1.25, 1.65], roll: [1.32, 2.7], leave: 3.9, end: 4.95,
+  },
 };
 
 /**
@@ -182,33 +198,30 @@ export const STYLES = {
 export function celebrate(party, home, style = STYLES.calm) {
   const hold = party.querySelector(".hold"), glow = party.querySelector(".glow"), title = party.querySelector("h2"), back = party.querySelector(".back");
   const from = hold.getBoundingClientRect(), to = home.getBoundingClientRect(), scene = stage(from), digits = [...party.querySelectorAll(".turning")];
-  const { leave, end, light, air } = style, land = light[0] + air;
+  const { leave, end, light, air, hit } = style;
   let skipped = 0, last = 0;
   hold.append(scene.canvas); home.style.visibility = "hidden";
   party.addEventListener("click", () => { if (last < leave) skipped += leave - last; });
   loop(party, (real) => {
-    const t = last = real + skipped, lit = t - light[0];
-    const ducked = lit < 0 ? smooth(between(t, ...style.ducked)) : Math.exp(-14 * lit); // geduckt, dann schlagartig frei
-    const hop = air ? between(t, light[0] + 0.02, land) : 0;
-    const tall = 1 - style.duck * ducked + style.stretch * kick(lit, 9, 5) * 1.3 - (air ? 0.17 * kick(t - land, 13, 7) : 0);
+    const t = last = real + skipped, hop = style.jump ? between(t, ...air) : 0;
     const moving = 1 - smooth(between(t, leave, end - 0.1)), shown = smooth(between(t, 0, 0.45)), quiet = 1 - smooth(between(t, leave - 0.1, leave + 0.4));
     const away = smooth(between(t, leave, end - 0.2)), heat = smooth(between(t, ...style.glow));
-    draw(scene, t, (i, h) => 1 + style.stretch * h * kick(t - light[i] - 0.04 - 0.09 * h, 11, 4.2), {
-      wind: style.wind * smooth(between(t, light[0] + 0.1, light[0] + 0.7)) * moving, grey: 1 - smooth(between(t, light[1] + 0.4 * style.burn, light[1] + 0.9 * style.burn)),
+    draw(scene, t, (i, h) => 1 + style.stretch * h * kick(t - hit - 0.12 - 0.06 * i - 0.09 * h, 11, 4.2), {
+      wind: style.wind * smooth(between(t, light[0] + 0.1, hit + 0.4)) * moving, grey: 1 - smooth(between(t, light[1] + 0.4 * style.burn, light[1] + 0.9 * style.burn)),
       burn: light.map((at) => BURNT * between(t, at, at + style.burn) ** 1.25),
-      tall, up: style.jump * 4 * hop * (1 - hop), whip: style.stretch * 34 * kick(lit - 0.12, 8, 3.4),
+      tall: track(t, style.tall), up: style.jump * 4 * hop * (1 - hop), whip: 3 * kick(t - hit - 0.2, 8, 3.4),
     });
     hold.style.opacity = shown;
     hold.style.transform = `translate(${(to.left - from.left) * away}px, ${(to.top - from.top) * away}px) scale(${mix(1, to.width / from.width, away)})`;
-    const flash = style.jump ? 0.45 * kick(lit, 5, 3.2) : 0;
+    const flash = style.jump ? 0.4 * kick(t - hit, 5, 3.2) : 0;
     glow.style.opacity = clamp(heat * quiet * (0.82 + flash + 0.04 * Math.sin(5.1 * t) + 0.03 * Math.sin(8.3 * t)));
     glow.style.transform = `scale(${0.6 + 0.4 * heat + 0.3 * flash})`;
-    title.style.opacity = shown * quiet;
-    title.style.transform = air ? `translateY(${(9 * kick(t - land, 13, 7)).toFixed(2)}px)` : "";
+    title.style.opacity = shown * quiet * mix(0.32, 1, smooth(between(t, hit, hit + 0.22)));
+    title.style.transform = style.jump ? `translateY(${(8 * kick(t - hit, 14, 8)).toFixed(2)}px)` : "";
     back.style.opacity = 1 - smooth(between(t, leave + 0.6, end));
     digits.forEach((digit, i) => {
       const wait = 0.1 * (digits.length - 1 - i), x = between(t, style.roll[0] + wait, style.roll[1] + wait);
-      turn(digit, roll(x, air ? 0.05 : 0.025));
+      turn(digit, roll(x, style.jump ? 0.05 : 0.025));
     });
     if (t < end) return false;
     home.style.visibility = ""; party.remove();
