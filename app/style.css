@@ -48,14 +48,14 @@ h2 { font-size: 19px } small, .muted { color: var(--soft); font-size: 14px }
 .link { min-height: 44px; font-weight: 600; color: var(--ice) } .link.quiet { color: var(--soft); font-weight: 500 } .center { justify-self: center }
 
 /* Start */
-.brand h1 { font-size: 30px; font-weight: 800; letter-spacing: -.045em }
-[data-demo] .brand h1::after { content: "Demo"; margin-left: 10px; padding: 4px 9px; border-radius: 8px; background: var(--card); color: var(--soft); font-size: 13px; font-weight: 600; letter-spacing: 0; vertical-align: 5px }
+.brand > .play { order: -1; background: var(--card); color: var(--ice) } .play .icon { width: 22px; fill: currentColor }
+[data-demo] .brand::before { content: "Demo"; margin: 0 auto 0 2px; padding: 4px 9px; border-radius: 8px; background: var(--card); color: var(--soft); font-size: 13px; font-weight: 600; }
 [data-demo] .only-real { display: none !important }
 .week { list-style: none; padding: 0; display: flex; justify-content: space-between } .week li { display: grid; gap: 7px; justify-items: center; font-size: 13px; color: var(--soft) }
 .week button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 600; text-align: center; background: var(--card); color: var(--soft) }
 .week .done button { color: var(--ink); background: var(--field); border: 3px solid var(--bg); box-shadow: 0 0 0 2.5px var(--ice); width: 41px; height: 41px; margin: 1.5px } .week .today span { color: var(--ink); font-weight: 700 } .week .today button { color: var(--ink) } .week button:active { opacity: .7 }
 .week .done .icon { color: var(--ice); width: 20px; stroke-width: 3 }
-.bubbles { display: flex; gap: 10px } .bubbles .round { background: var(--card) } .bubbles .icon { width: 22px } .bubbles .play { color: var(--ice) } .play .icon { fill: currentColor }
+.bubbles { display: flex; gap: 10px } .bubbles .round { background: var(--card) } .bubbles .icon { width: 22px }
 .hero { display: grid; gap: 8px; padding: 14px 0 6px } .hero h2 { font-size: 34px; letter-spacing: -.035em; line-height: 1.08 } .hero p { display: flex; align-items: center; gap: 6px; color: var(--ice); font-weight: 600 } .hero .icon { width: 20px; fill: currentColor }
 .home > .stack { margin-top: 12px } .home .btn.primary { min-height: 58px; font-size: 18px; font-weight: 700 }
 .plans { margin-top: 10px } .plan { display: flex; align-items: center } .plan + .plan { border-top: 1px solid var(--line) } .go { flex: 1; min-height: 76px; display: flex; align-items: center; gap: 16px } .go > span { display: grid; gap: 1px } .go b { font-size: 20px; letter-spacing: -.02em; overflow-wrap: anywhere } .go i { width: 48px; height: 48px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--ice); color: var(--on-ice) } .go i .icon { fill: currentColor; width: 22px } .go:active { opacity: .7 }
@@ -148,5 +148,5 @@ details { margin-top: 10px } summary { cursor: pointer; list-style: none } summa
 .hero + .week { margin-bottom: 4px } .home > .btn.primary { margin-top: 18px } .lead + .figures { margin-top: 8px }
 .set-of > .super { min-height: 40px } .set-of > .grip { height: 40px } .set-of { padding-top: 6px } .mates > .sort:first-child > .row { min-height: 52px; padding-top: 4px }
 .columns b { min-width: 100%; width: max-content } .columns button:last-child b { justify-self: end }
-@media (max-width: 370px) { .live > b { font-size: 14px } .area { gap: 14px } .area a { font-size: 22px } }
+@media (max-width: 370px) { .area { gap: 14px } .area a { font-size: 22px } }
 .colors { padding: 14px 0 16px; display: grid; gap: 12px } .colors > div { display: flex; justify-content: space-between } .colors button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--ice); color: var(--on-ice) } .colors button .icon { stroke-width: 3; opacity: 0 } .colors [aria-pressed="true"] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ice) } .colors [aria-pressed="true"] .icon { opacity: 1 }
