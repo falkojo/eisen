@@ -259,10 +259,12 @@ test("Woche der Serie steigt nur mit erreichtem Ziel", () => {
   assert.deepEqual(s.weekLevel(d, now), { number: 0, count: 0, goal: 2, reached: false });
   add("2026-12-28", 2); assert.equal(s.weekLevel(d, now).number, 0);
   add("2026-12-29", 2); assert.deepEqual(s.weekLevel(d, now), { number: 1, count: 2, goal: 2, reached: true });
-  add("2026-12-21", 2); assert.equal(s.weekLevel(d, now).number, 1); // zu wenig: bleibt stehen
-  add("2026-12-14"); assert.equal(s.weekLevel(d, now).number, 2); // älteres Training ohne Ziel zählt
-  add("2026-11-30"); assert.equal(s.weekLevel(d, now).number, 2); // davor eine leere Woche
-  d.settings.weekGoal = 5; assert.equal(s.weekLevel(d, now).number, 2); // schon erreicht, bleibt erreicht
+  add("2026-12-14"); add("2026-12-21", 2); assert.equal(s.weekLevel(d, now).number, 1); // Vorwoche zu wenig: Serie gerissen
+  assert.equal(s.weekLevel(d, new Date("2026-12-27T12:00")).number, 1); // in der Vorwoche selbst war sie noch nicht gerissen
+  assert.equal(s.overall(d).streak, 1);
+  add("2026-12-22", 2); assert.deepEqual([s.weekLevel(d, now).number, s.overall(d).streak], [3, 3]); // älteres Training ohne Ziel zählt
+  add("2026-11-30"); assert.equal(s.weekLevel(d, now).number, 3); // davor eine leere Woche
+  d.settings.weekGoal = 5; assert.equal(s.weekLevel(d, now).number, 3); // schon erreicht, bleibt erreicht
 });
 
 test("Neues Wochenziel gilt nur für die laufende Woche und danach", () => {
