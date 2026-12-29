@@ -256,13 +256,13 @@ test("Übung ersetzen übernimmt die Einstellungen, erledigte Sätze bleiben bei
 test("Woche der Serie steigt nur mit erreichtem Ziel", () => {
   const d = m.emptyData(), now = new Date("2026-12-30T12:00"), add = (day, goal) => d.workouts.push({ ...workout(day, `${day}T10:00`, { [B]: [set(50, 5)] }), ...(goal && { goal }) });
   d.settings.weekGoal = 2;
-  assert.deepEqual(s.weekLevel(d, now), { number: 1, count: 0, goal: 2, reached: false });
-  add("2026-12-28", 2); assert.equal(s.weekLevel(d, now).number, 1);
-  add("2026-12-29", 2); assert.deepEqual(s.weekLevel(d, now), { number: 2, count: 2, goal: 2, reached: true });
-  add("2026-12-21", 2); assert.equal(s.weekLevel(d, now).number, 2); // zu wenig: bleibt stehen
-  add("2026-12-14"); assert.equal(s.weekLevel(d, now).number, 3); // älteres Training ohne Ziel zählt
-  add("2026-11-30"); assert.equal(s.weekLevel(d, now).number, 3); // davor eine leere Woche
-  d.settings.weekGoal = 5; assert.equal(s.weekLevel(d, now).number, 3); // schon erreicht, bleibt erreicht
+  assert.deepEqual(s.weekLevel(d, now), { number: 0, count: 0, goal: 2, reached: false });
+  add("2026-12-28", 2); assert.equal(s.weekLevel(d, now).number, 0);
+  add("2026-12-29", 2); assert.deepEqual(s.weekLevel(d, now), { number: 1, count: 2, goal: 2, reached: true });
+  add("2026-12-21", 2); assert.equal(s.weekLevel(d, now).number, 1); // zu wenig: bleibt stehen
+  add("2026-12-14"); assert.equal(s.weekLevel(d, now).number, 2); // älteres Training ohne Ziel zählt
+  add("2026-11-30"); assert.equal(s.weekLevel(d, now).number, 2); // davor eine leere Woche
+  d.settings.weekGoal = 5; assert.equal(s.weekLevel(d, now).number, 2); // schon erreicht, bleibt erreicht
 });
 
 test("Neues Wochenziel gilt nur für die laufende Woche und danach", () => {
@@ -270,17 +270,19 @@ test("Neues Wochenziel gilt nur für die laufende Woche und danach", () => {
   const add = (weeksAgo, n, goal) => { for (let i = 0; i < n; i++) { const at = new Date(monday); at.setDate(at.getDate() - 7 * weeksAgo); at.setMinutes(5 + i); d.workouts.push({ ...workout(`${weeksAgo}-${i}`, at.toISOString(), { [B]: [set(50, 5)] }), ...(goal && { goal }) }); } };
   const level = (now) => s.weekLevel(m.normalize(JSON.parse(JSON.stringify(d))), now); // wie nach Backup und Wiederherstellen
   d.settings.weekGoal = 2; add(3, 1); add(2, 2, 2); add(1, 2, 2);
-  assert.equal(level().number, 4);
-  s.setWeekGoal(d, 5); assert.deepEqual(level(), { number: 4, count: 0, goal: 5, reached: false }); // frühere Wochen bleiben
+  assert.equal(level().number, 3);
+  s.setWeekGoal(d, 5); assert.deepEqual(level(), { number: 3, count: 0, goal: 5, reached: false }); // frühere Wochen bleiben
   s.setWeekGoal(d, 2); assert.equal(d.settings.goals.length, 1);
-  add(0, 2, 2); assert.equal(level().number, 5);
-  s.setWeekGoal(d, 4); assert.deepEqual(level(), { number: 5, count: 2, goal: 2, reached: true }); // schon erreicht bleibt erreicht
-  add(0, 1, 4); assert.equal(level().number, 5);
-  assert.deepEqual([level(day(7)).number, level(day(7)).goal], [5, 4]); // auch nächste Woche noch
+  add(0, 1); assert.deepEqual([level().number, s.overall(d).streak], [3, 3]); // Ziel noch offen: Stats und Startseite gleich
+  d.workouts.pop();
+  add(0, 2, 2); assert.equal(level().number, 4);
+  s.setWeekGoal(d, 4); assert.deepEqual(level(), { number: 4, count: 2, goal: 2, reached: true }); // schon erreicht bleibt erreicht
+  add(0, 1, 4); assert.equal(level().number, 4);
+  assert.deepEqual([level(day(7)).number, level(day(7)).goal], [4, 4]); // auch nächste Woche noch
   d.workouts = d.workouts.filter((w) => !w.id.startsWith("0-")); d.settings.goals = []; s.setWeekGoal(d, 3); add(0, 2, 3);
-  assert.equal(level().number, 4);
-  s.setWeekGoal(d, 2); assert.equal(level().number, 5); // gesenkt: zählt jetzt und nächste Woche
-  assert.equal(level(day(7)).number, 5);
-  s.setWeekGoal(d, 3, day(7)); assert.equal(level(day(14)).number, 1); // leere Woche dazwischen
-  assert.equal(s.weekLevel(d, day(7)).number, 5);
+  assert.equal(level().number, 3);
+  s.setWeekGoal(d, 2); assert.equal(level().number, 4); // gesenkt: zählt jetzt und nächste Woche
+  assert.equal(level(day(7)).number, 4);
+  s.setWeekGoal(d, 3, day(7)); assert.equal(level(day(14)).number, 0); // leere Woche dazwischen
+  assert.equal(s.weekLevel(d, day(7)).number, 4);
 });
