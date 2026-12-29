@@ -288,3 +288,16 @@ test("Neues Wochenziel gilt nur für die laufende Woche und danach", () => {
   s.setWeekGoal(d, 3, day(7)); assert.equal(level(day(14)).number, 0); // leere Woche dazwischen
   assert.equal(s.weekLevel(d, day(7)).number, 4);
 });
+
+test("Training ohne Einträge zählt, lässt Gewichte und letzte Werte aber in Ruhe", () => {
+  const d = m.emptyData(), now = new Date("2026-12-30T12:00");
+  d.settings.weekGoal = 1; d.workouts.push(workout("home", "2026-12-22T10:00", { [B]: [set(50, 5)] }));
+  const before = [m.lastSets(d, B), s.records(d, B), s.exerciseHistory(d, B)];
+  const away = workout("away", "2026-12-29T10:00", { [B]: [{ ...set(50, 5), done: false }] });
+  d.workouts.push({ ...m.finishWorkout(away, new Date("2026-12-29T11:00")), goal: 1 });
+  const read = m.normalize(JSON.parse(JSON.stringify(d))); // wie nach Backup und Wiederherstellen
+  assert.deepEqual(read.workouts[1].entries, []);
+  assert.deepEqual([m.lastSets(read, B), s.records(read, B), s.exerciseHistory(read, B)], before);
+  assert.deepEqual(s.weekLevel(read, now), { number: 2, count: 1, goal: 1, reached: true });
+  assert.deepEqual(s.calendar(read, 2026, 12)["2026-12-29"], ["away"]);
+});
