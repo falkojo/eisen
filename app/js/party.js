@@ -12,8 +12,6 @@ function track(t, keys) {
 }
 /** Wackeln wie Pudding: startet bei 1 und schwingt aus. */
 const wobble = (t, pace, fade) => (t < 0 ? 0 : Math.exp(-fade * t) * Math.cos(pace * t));
-/** Ploppt auf: von 0 über 1 hinaus auf 1. */
-const pop = (t, pace = 15, fade = 7) => (t <= 0 ? 0 : 1 - wobble(t, pace, fade));
 /** Feste Zufallszahl 0 bis 1, damit jede Feier gleich gut aussieht. */
 const chance = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
@@ -102,138 +100,102 @@ function glow({ ctx, w, h }, x, y, radius, strength) {
   ctx.fillStyle = light; ctx.fillRect(0, 0, w, h);
 }
 
-/* ---------- Die zwei Ideen ---------- */
+/* ---------- Ablauf ---------- */
 
-const tallAt = (t, keys, i, lag = 0.04) => (h) => track(t - lag * h - 0.03 * (1 - i), keys);
-
-/** Sprung: ducken, Salto, Landung. Von dort schießt die Farbe über den ganzen Bildschirm. */
-const leap = {
-  fill: [0.5, 1.2], hit: 2.02, big: [2.02, 3.55], days: 4.12, leave: 5.6,
-  draw(stage, t, { level, dim, away }) {
-    const { ctx, w, h, x, floor, unit } = stage, { hit } = this, go = 1.42, high = Math.max(1.15, Math.min(1.75, (floor - 26) / (152 * unit)));
-    const air = between(t, go, hit), hop = Math.min(190, floor - 150 * unit) * 4 * air * (1 - air), since = t - hit;
-    const scale = track(t, [[go, 1], [hit, 1.3], [hit + 0.3, high, "out"], [3.4, high * 0.97], [3.95, 1.04], [4.2, 1]]);
-    const heat = track(t, [[hit, 0], [hit + 0.12, 1], [3.45, 1], [3.85, 0]]);
-    const keys = [[0.7, 1], [1.2, 0.72], [1.36, 0.56], [go, 0.55], [go + 0.13, 1.32, "out"], [go + 0.32, 1], [hit - 0.03, 1.2, "in"], [hit + 0.07, 0.5, "out"], [hit + 0.15, 0.52], [hit + 0.34, 1.34, "out"], [hit + 0.5, 1.1]];
-    const jelly = 1 + 0.2 * wobble(since - 0.5, 11.5, 2.7) * smooth(between(since, 0.42, 0.52)) - 0.1 * smooth(between(since, 0.5, 1.1));
-    const shiver = t < go ? 1.5 * between(t, 0.8, go) ** 2 * Math.sin(75 * t) : 0; // zittert vor Spannung
-    // Die Farbwelle läuft von der Landung aus über alles und zieht sich später in die Flamme zurück.
-    const reach = Math.hypot(Math.max(x, w - x), Math.max(floor, h - floor)) + 40, wave = (late) => reach * track(t - late, [[hit, 0], [hit + 0.42, 1, "out"], [3.3, 1], [3.85, 0, "in"]]), cy = floor - 46 * unit * track(t, [[3.3, 0], [3.8, 1]]);
-    glow(stage, x, floor - 60 * unit, 380, dim * (0.35 * between(t, 0.6, go) + 0.9 * smooth(between(t, 3.6, 3.95))));
-    for (const [r, color] of [[wave(0), "#d8403a"], [wave(0.05), "#ff7446"], [wave(0.1), null]]) {
-      if (r <= 0) continue;
-      if (color) ctx.fillStyle = color;
-      else { const sun = ctx.createRadialGradient(x, floor - 60 * unit, 0, x, floor - 60 * unit, reach); sun.addColorStop(0, "#ff9a55"); sun.addColorStop(0.35, "#fb6b45"); sun.addColorStop(1, "#d43f38"); ctx.fillStyle = sun; }
-      ctx.beginPath(); ctx.arc(x, cy, r, 0, 2 * Math.PI); ctx.fill();
-    }
-    if (since > 0.1 && t < 3.6) embers(stage, since - 0.1, { x, y: floor - 70 * unit, count: 16, force: 60, spread: 1.2, up: 230, wide: w, life: 1.35, seed: 9, colors: ["#fff1d0", "#ffd694"] });
-    embers(stage, since, { x, y: floor - 24 * unit, count: 26, force: 1500, spread: 1.85, life: 1.05, seed: 1, colors: ["#ffffff", "#ffe2a6", "#ffc46b"] });
-    embers(stage, t - go - 0.02, { x, y: floor - 6, count: 9, force: 300, spread: 1.5, life: 0.5, seed: 5 });
-    const pose = (i) => ({ x: x + shiver, y: floor - hop, scale: scale, turn: 2 * Math.PI * smooth(between(t, go + 0.04, hit - 0.06)), tall: (n) => tallAt(t, keys, i)(n) * jelly, sway: 13 * wobble(since - 0.4, 8.5, 2.2) * smooth(between(since, 0.3, 0.5)) });
-    flamesAt(stage, t, away(pose), { heat, wind: track(t, [[0, 0.3], [go, 0.3], [hit, 0.6], [hit + 0.5, 1.7], [3.6, 1.5], [4.2, 0.9]]) * dim, charge: t < go - 0.03 && { level, filled: track(t, [[this.fill[0], 0], [this.fill[1], 1, "in"]]) }, grey: 1 - smooth(between(t, 1.12, 1.3)) });
-    return { shake: 9 * wobble(since, 34, 9), push: hit };
-  },
-};
-
-/** Tanz: die zwei Flammen lösen sich, umkreisen sich immer schneller und werden eins. Dann steigt Feuer über den ganzen Bildschirm. */
-const dance = {
-  fill: [0.5, 1.15], hit: 2.98, big: [2.98, 4.35], days: 4.95, leave: 6.4,
-  draw(stage, t, { level, dim, away }) {
-    const { ctx, w, h, x, floor, unit } = stage, { hit } = this, go = 1.32, since = t - hit, high = Math.max(1.15, Math.min(1.7, (floor - 26) / (150 * unit)));
-    const turnAt = (s) => 2 * Math.PI * 2.75 * between(s, go + 0.1, hit - 0.04) ** 1.75, wide = (s) => track(s, [[go, 0], [go + 0.42, 1, "out"], [hit - 0.5, 0.86], [hit - 0.03, 0, "in"]]), rise = (s) => track(s, [[go, 0], [go + 0.5, 34], [hit - 0.16, 86], [hit, 74]]);
-    // Ort jeder Flamme auf ihrer Bahn. Ganz am Anfang und am Ende liegen beide genau übereinander.
-    const orbit = (i, s) => {
-      const a = turnAt(s) + (i ? 0 : Math.PI), r = wide(s);
-      return { dx: Math.cos(a) * r * Math.min(118, w * 0.29) - (i ? 7 : -15) * unit * r, dy: Math.sin(a) * r * 30 - rise(s) * smooth(between(s, go, go + 0.3)), near: Math.sin(a) * r, speed: r * between(s, go, hit) };
-    };
-    const wall = (late) => track(t - late, [[hit, 0], [hit + 0.5, 1, "out"], [4.05, 1], [4.75, 0, "in"]]);
-    glow(stage, x, floor - 60 * unit - rise(t), 400, dim * track(t, [[0.6, 0], [go, 0.35], [hit, 1.1], [4.4, 1]]));
-    // Schweife: jede Flamme zieht ihre Farbe hinter sich her.
-    if (t > go + 0.1 && t < hit + 0.12) for (const i of [1, 0]) {
-      const tail = new Path2D(), cx = ((i ? 57 : 35) - 50) * unit, mid = (i ? 38 : 27) * unit;
-      for (let k = 0; k < 96; k++) { // ein Stück Bahn, das spitz ausläuft
-        const at = orbit(i, t - 0.0032 * k), r = (i ? 25 : 18) * unit * (1 - k / 96) ** 1.1;
-        tail.moveTo(x + at.dx + cx + r, floor + at.dy - mid); tail.arc(x + at.dx + cx, floor + at.dy - mid, r, 0, 2 * Math.PI);
-      }
-      ctx.globalAlpha = 0.42 * clamp(2 * orbit(i, t).speed) * (1 - between(t, hit - 0.1, hit + 0.1)); ctx.fillStyle = COLORS[i ? "large" : "small"][0]; ctx.fill(tail);
-    }
-    ctx.globalAlpha = 1;
-    // Drei Schichten Feuer von unten, die Zungen haben die Form der Flamme.
-    [["#d8403a", 0, 1.12, 2.3], ["#f9683f", 0.08, 1.05, 2.9], ["#ff9552", 0.16, 0.24, 2.2]].forEach(([color, late, top, size], n) => {
-      const up = wall(late); if (up <= 0) return;
-      const step = 52 * size, count = Math.ceil(w / step) + 1, y0 = h + 118 * size - up * (h * top + 118 * size);
-      ctx.fillStyle = color; ctx.fillRect(0, y0, w, h - y0 + 5);
-      for (let k = 0; k < count; k++) {
-        const s = size * (0.8 + 0.3 * chance(k, n)), { lean, reach } = flicker(t * 0.8 + 3 * k + n, 1);
-        ctx.save(); ctx.translate(w / 2 + (k - (count - 1) / 2 + (n % 2 ? 0.3 : -0.1)) * step, y0 + 38 * s); ctx.scale((k + n) % 2 ? s : -s, s); ctx.translate(-57, -FLOOR);
-        ctx.fill(new Path2D(outline(LARGE, (q) => 1 + 2 * reach(q), (q) => 2.4 * lean(q), 1))); ctx.restore();
-      }
-    });
-    if (since > 0 && t < 4.5) embers(stage, since - 0.15, { x, y: floor - 20, count: 20, force: 120, spread: 1.5, up: 240, wide: w, life: 1.45, seed: 3, colors: ["#fff1d0", "#ffd694", "#ffffff"] });
-    embers(stage, since, { x, y: floor - 70 * unit, count: 26, force: 1450, spread: 2, life: 1, seed: 2, colors: ["#ffffff", "#ffe2a6", "#ffc46b"] });
-    const joined = track(t, [[hit - 0.04, 1], [hit + 0.12, 0.62, "out"], [hit + 0.34, 1.36, "out"], [hit + 0.54, 1.06]]) * (1 + 0.16 * wobble(since - 0.54, 11, 2.8) * smooth(between(since, 0.46, 0.56)));
-    const before = [[0.7, 1], [1.12, 0.8], [go - 0.04, 0.74], [go + 0.14, 1.2, "out"], [go + 0.4, 1]], scale = track(t, [[hit - 0.05, 1], [hit + 0.32, high, "out"], [4.1, high * 0.97], [4.7, 1.04], [4.95, 1]]);
-    const pose = (i) => {
-      const at = orbit(i, t), old = orbit(i, t - 0.03), drift = (at.dx - old.dx) / 14;
-      return { x: x + at.dx, y: floor + (since < 0 ? at.dy : -74 * (1 - between(since, 0, 0.14)) ** 0.6), scale: scale * (1 + 0.17 * at.near), turn: clamp(Math.abs(drift)) * Math.sign(drift) * 0.42 * wide(t), tall: (n) => tallAt(t, before, i)(n) * joined, sway: -16 * Math.tanh(drift * 0.8) * wide(t) + 10 * wobble(since - 0.45, 8, 2.3) * smooth(between(since, 0.35, 0.5)) };
-    };
-    const heat = track(t, [[hit - 0.5, 0], [hit, 1, "in"], [4.15, 1], [4.6, 0]]);
-    flamesAt(stage, t, away(pose), { heat, wind: track(t, [[0, 0.3], [go, 0.4], [go + 0.4, 1.3], [hit + 0.5, 1.7], [4.4, 1.3], [5, 0.9]]) * dim, charge: t < go - 0.03 && { level, filled: track(t, [[this.fill[0], 0], [this.fill[1], 1, "in"]]) }, grey: 1 - smooth(between(t, 1.06, 1.24)) });
-    return { shake: 5 * wobble(since, 30, 9), push: hit };
-  },
-};
-export const IDEAS = { leap, dance };
+// Füllen und ducken, ab GO in der Luft, HIT: Landung auf der Zahl, OFF: Absprung zurück, LAND: wieder links neben "Week".
+const FILL = [0.5, 1.2], GO = 1.42, HIT = 2.04, OFF = 2.17, LAND = 2.66, DAYS = 4.4;
+export const LEAVE = 5.9;
+/** Streckung der Flamme in der Höhe: tief ducken, strecken, zweimal landen, auflodern. */
+const TALL = [[0.7, 1], [1.2, 0.72], [1.36, 0.56], [GO, 0.55], [GO + 0.13, 1.32, "out"], [GO + 0.32, 1], [HIT - 0.03, 1.18, "in"], [HIT + 0.06, 0.48, "out"], [OFF, 0.5], [OFF + 0.12, 1.26, "out"], [OFF + 0.3, 1], [LAND - 0.02, 1.08], [LAND + 0.07, 0.62, "out"], [LAND + 0.3, 1.38, "out"], [LAND + 0.48, 1.1]];
+const COLOR_IN = 0.42, COLOR_OUT = [3.7, 4.22];
 
 /**
  * Spielt die Feier. home: Flamme in der Zusammenfassung, dorthin wandert sie am Ende. level: Füllstand vor diesem Training,
  * dort geht es los. Ein Tipp springt zum Ende.
  */
-export function celebrate(party, home, level, idea = leap) {
-  const stage = open(party), title = party.querySelector("h2"), back = party.querySelector(".back"), digits = [...party.querySelectorAll(".turning")], week = party.querySelector(".week"), days = [...party.querySelectorAll(".week li")], trained = days.filter((d) => d.classList.contains("done"));
-  const goal = home.getBoundingClientRect(), { hit, big, leave } = idea, first = idea.days, end = leave + 1.1;
+export function celebrate(party, home, level) {
+  const stage = open(party), { ctx, w, h, unit, floor } = stage, title = party.querySelector("h2"), back = party.querySelector(".back"), counter = party.querySelector(".counter"), digits = [...party.querySelectorAll(".turning")], week = party.querySelector(".week"), trained = [...party.querySelectorAll(".week .done")];
+  const goal = home.getBoundingClientRect(), text = title.getBoundingClientRect(), number = counter.getBoundingClientRect(), end = LEAVE + 1.1;
+  const wide = text.width + 0.63 * parseFloat(getComputedStyle(title).fontSize) * party.querySelectorAll("[data-new]").length; // von 9 auf 10 kommt eine Stelle dazu
+  // Auf dem Höhepunkt füllen Flamme und Schrift zusammen die Breite. 75 ist die Breite der Flamme in ihrem Feld, 53.5 deren Mitte.
+  const large = w < 370 ? 1.1 : 1.2, grown = Math.max(1.05, Math.min(1.95, (w - 36 - wide * large) / (75 * unit), (floor - 26) / (152 * unit))), left = (w - 75 * unit * grown - 12 - wide * large) / 2;
+  const at = { rest: stage.x, after: stage.x - (wide - text.width) / 2, number: number.left + number.width / 2, peak: left + 34 * unit * grown, text: w - left - (wide * large) / 2 - text.left - text.width / 2 };
+  const top = number.top + number.height * 0.24, target = { x: goal.left + goal.width / 2, y: goal.top + (FLOOR * goal.width) / 100, scale: goal.width / 100 / unit };
+  const reach = Math.hypot(Math.max(at.number, w - at.number), Math.max(top, h - top)) + 60;
   let skipped = 0, last = 0;
   home.style.visibility = "hidden";
-  party.addEventListener("click", () => { if (last < leave) skipped += leave - last; });
+  party.addEventListener("click", () => { if (last < LEAVE) skipped += LEAVE - last; });
   loop(party, (real) => {
-    const t = last = real + skipped, shown = smooth(between(t, 0, 0.4)), quiet = 1 - smooth(between(t, leave - 0.05, leave + 0.35)), way = smooth(between(t, leave, end - 0.15));
+    const t = last = real + skipped, shown = smooth(between(t, 0, 0.4)), way = smooth(between(t, LEAVE, end - 0.15)), quiet = 1 - smooth(between(t, LEAVE - 0.05, LEAVE + 0.35)), since = t - HIT;
+    const size = track(t, [[HIT, 0], [LAND + 0.26, 1], [COLOR_OUT[0] - 0.1, 1], [COLOR_OUT[1] + 0.15, 0]]); // 1: Höhepunkt, alles groß
     clear(stage);
-    if (t < 0.4) stage.ctx.globalAlpha = 1;
-    const target = { x: goal.left + goal.width / 2, y: goal.top + (FLOOR * goal.width) / 100, scale: goal.width / 100 / stage.unit };
-    const away = (pose) => (i) => { const p = pose(i); return { ...p, x: mix(p.x, target.x, way), y: mix(p.y, target.y, way), scale: mix(p.scale ?? 1, target.scale, way), sway: (p.sway ?? 0) * (1 - way) }; };
-    const { shake } = idea.draw(stage, t, { level, dim: 1 - way, away });
+
+    // Wo die Flamme ist: ein hoher Sprung auf die Zahl, ein kurzer Satz zurück an ihren Platz.
+    const up = between(t, GO, HIT), home2 = between(t, OFF, LAND), high = Math.min(210, floor - 150 * unit);
+    const x = t < HIT ? mix(at.rest, at.number, up) : mix(at.number, mix(at.after, at.peak, size), smooth(home2) * 0.4 + home2 * 0.6);
+    const press = 9 * wobble(since, 17, 6) * between(since, 0, 0.05); // die Zahl gibt unter ihr nach
+    const y = (t < HIT ? mix(floor, top, up) - high * 4 * up * (1 - up) : mix(top + press, floor, home2) - 62 * 4 * home2 * (1 - home2));
+    const scale = track(t, [[GO, 1], [HIT, 1.12]]) / 1.12 ** smooth(home2) * mix(1, grown, size);
+    const shiver = t < GO ? 1.4 * between(t, 0.8, GO) ** 2 * Math.sin(75 * t) : 0; // zittert vor Spannung
+    const jelly = 1 + 0.18 * wobble(t - LAND - 0.46, 11.5, 2.7) * smooth(between(t, LAND + 0.4, LAND + 0.5)) - 0.1 * smooth(between(t, LAND + 0.5, LAND + 1.1));
+
+    // Vom Treffer aus läuft Farbe über den ganzen Bildschirm, später zieht sie sich in die Flamme zurück.
+    const gone = smooth(between(t, HIT + 0.6, COLOR_OUT[0])), cx = mix(at.number, x, gone), cy = mix(top, floor - 46 * unit, gone);
+    glow(stage, x, floor - 55 * unit, 380, (1 - way) * (0.35 * between(t, 0.6, GO) + 0.9 * smooth(between(t, COLOR_OUT[1] - 0.25, COLOR_OUT[1] + 0.1))));
+    [["#d8403a", 0], ["#ff7446", 0.05], [null, 0.1]].forEach(([color, late]) => {
+      const r = 1.3 * reach * track(t - late, [[HIT, 0], [HIT + COLOR_IN, 1, "out"], [COLOR_OUT[0], 1], [COLOR_OUT[1], 0, "in"]]);
+      if (r <= 0) return;
+      const sun = color ?? ctx.createRadialGradient(cx, cy, 0, cx, cy, reach);
+      if (!color) [[0, "#ff9a55"], [0.35, "#fb6b45"], [1, "#d43f38"]].forEach(([spot, c]) => sun.addColorStop(spot, c));
+      ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+    });
+    if (t < COLOR_OUT[0]) embers(stage, since - 0.3, { x: w / 2, y: 0, count: 16, force: 60, spread: 1.2, up: 230, wide: w, life: 1.3, seed: 9, colors: ["#fff1d0", "#ffd694"] });
+    embers(stage, since, { x: at.number, y: top - 8, count: 26, force: 1500, spread: 1.32, life: 1.05, seed: 1, colors: ["#ffffff", "#ffe2a6", "#ffc46b"] });
+    embers(stage, t - GO - 0.02, { x: at.rest, y: floor - 5, count: 9, force: 280, spread: 1.5, life: 0.5, seed: 5 });
+
+    const pose = (i) => ({
+      x: mix(x + shiver, target.x, way), y: mix(y, target.y, way), scale: mix(scale, target.scale, way),
+      turn: 2 * Math.PI * smooth(between(t, GO + 0.04, HIT - 0.06)) - 0.28 * Math.sin(Math.PI * home2),
+      tall: (n) => track(t - 0.04 * n - 0.03 * (1 - i), TALL) * jelly,
+      sway: (12 * wobble(t - LAND - 0.35, 8.5, 2.2) * smooth(between(t, LAND + 0.25, LAND + 0.45)) + 9 * Math.sin(Math.PI * home2)) * (1 - way),
+    });
+    flamesAt(stage, t, pose, {
+      heat: track(t, [[HIT, 0], [HIT + 0.12, 1], [COLOR_OUT[0] + 0.1, 1], [COLOR_OUT[1], 0]]),
+      wind: track(t, [[0, 0.3], [GO, 0.3], [HIT, 0.6], [LAND + 0.4, 1.7], [COLOR_OUT[0], 1.5], [COLOR_OUT[1] + 0.3, 0.9]]) * (1 - way),
+      charge: t < GO - 0.03 && { level, filled: track(t, [[FILL[0], 0], [FILL[1], 1, "in"]]) }, grey: 1 - smooth(between(t, 1.12, 1.3)),
+    });
+
+    const shake = 7 * wobble(since, 34, 9) + 4 * wobble(t - LAND, 34, 10);
     stage.canvas.style.opacity = shown;
     stage.canvas.style.transform = `translateY(${shake.toFixed(2)}px)`;
-    // Die Zahl: gedämpft, bis die Flamme aufschlägt, dann groß und hell.
-    const grown = pop(t - hit - 0.03, 13, 5.5) * (1 - smooth(between(t, big[1], big[1] + 0.5)));
-    title.style.opacity = shown * quiet * mix(0.34, 1, smooth(between(t, hit, hit + 0.12)));
-    title.style.transform = `translateY(${(shake * 1.4 + 20 * grown).toFixed(2)}px) scale(${(1 + 0.5 * grown).toFixed(4)})`;
-    digits.forEach((digit, i) => { const wait = 0.12 * (digits.length - 1 - i); turn(digit, roll(between(t, hit + 0.12 + wait, hit + 1.45 + wait), 0.06)); });
+    // Die Schrift kippt unter dem Treffer kurz weg, die getroffene Zahl wird gestaucht und dreht sich davon nach unten.
+    title.style.opacity = shown * quiet * mix(0.34, 1, smooth(between(t, HIT, HIT + 0.1)));
+    title.style.transform = `translate(${(at.text * size).toFixed(2)}px, ${shake.toFixed(2)}px) rotate(${(3.2 * wobble(since, 15, 5.5) * between(since, 0, 0.05)).toFixed(3)}deg) scale(${mix(1, large, size).toFixed(4)})`;
+    counter.style.transform = `translateY(${press.toFixed(2)}px) scaleY(${(1 - 0.34 * wobble(since, 17, 6) * between(since, 0, 0.05)).toFixed(4)})`;
+    digits.forEach((digit, i) => { const wait = 0.1 * (digits.length - 1 - i); turn(digit, roll(between(t, HIT + wait, HIT + 2 + wait))); });
     // Zum Abschluss leuchten die Trainingstage nacheinander auf.
-    week.style.opacity = smooth(between(t, first - 0.35, first)) * quiet;
-    week.style.transform = `translateY(${(16 * (1 - smooth(between(t, first - 0.35, first + 0.05)))).toFixed(2)}px)`;
+    week.style.opacity = smooth(between(t, DAYS - 0.35, DAYS)) * quiet;
+    week.style.transform = `translateY(${(16 * (1 - smooth(between(t, DAYS - 0.35, DAYS + 0.05)))).toFixed(2)}px)`;
     trained.forEach((day, i) => {
-      const since = t - first - 0.12 - i * Math.min(0.15, 0.62 / trained.length);
-      day.classList.toggle("lit", since > 0);
-      day.style.transform = `scale(${(since > 0 ? 1 + 0.24 * Math.exp(-6.5 * since) * Math.sin(17 * since + 0.5) : 1).toFixed(4)})`;
+      const lit = t - DAYS - 0.12 - i * Math.min(0.15, 0.62 / trained.length);
+      day.classList.toggle("lit", lit > 0);
+      day.style.transform = `scale(${(lit > 0 ? 1 + 0.24 * Math.exp(-6.5 * lit) * Math.sin(17 * lit + 0.5) : 1).toFixed(4)})`;
     });
-    back.style.opacity = 1 - smooth(between(t, leave + 0.55, end));
+    back.style.opacity = 1 - smooth(between(t, LEAVE + 0.55, end));
     if (t < end) return false;
     home.style.visibility = ""; party.remove();
     return true;
   });
 }
 
-/** Läuft zügig an, wird lange langsamer, geht einen Hauch zu weit und rastet ein. */
-const roll = (x, over) => {
-  const main = clamp(x / 0.8), eased = main < 0.3 ? 2.2 * main * main : 1 - (1 - 2.2 * 0.09) * ((1 - main) / 0.7) ** (0.7 * 1.32 / (1 - 0.198));
-  return x >= 1 ? 1 : eased + over * Math.sin(Math.PI * between(x, 0.62, 1)) ** 2;
-};
+/** Der Stoß setzt die Walze sofort in Gang, dann wird sie lange langsamer, geht einen Hauch zu weit und rastet ein. */
+const roll = (x) => (x >= 1 ? 1 : 1 - (1 - clamp(x / 0.82)) ** 2 + 0.05 * Math.sin(Math.PI * between(x, 0.6, 1)) ** 2);
 
-/** Dreht eine Stelle wie auf einer Walze: die alte Ziffer kippt nach oben weg, die neue kommt von unten. */
+/** Dreht eine Stelle wie auf einer Walze nach unten: die alte Ziffer kippt unten weg, die neue kommt von oben. */
 function turn(digit, x) {
   if (digit.dataset.new) digit.style.width = `${clamp(x) * 0.63}em`;
   [...digit.children].forEach((side, i) => {
-    const angle = (i - x) * Math.PI / 2, facing = Math.max(0, Math.cos(angle));
+    const angle = (x - i) * Math.PI / 2, facing = Math.max(0, Math.cos(angle));
     side.style.transform = `translateY(${(Math.sin(angle) * 0.82).toFixed(4)}em) scaleY(${Math.max(0.001, facing).toFixed(4)})`;
     side.style.opacity = facing ** 2.2;
   });

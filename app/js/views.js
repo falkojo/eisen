@@ -60,7 +60,7 @@ function weekRow(done, date, attributes = "") {
 export function start(data, days) {
   const now = new Date(), done = stats.finished(data), { number, count, goal } = stats.weekLevel(data, now), starred = data.plans.filter((p) => !p.offHome);
   return html`<section class="body first home">
-      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><h1>Week ${number}${flames(count / goal)}<small>${count} of ${goal}</small></h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
+      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><h1>${flames(count / goal)}Week ${number}</h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
       ${weekRow(done, now)}
       ${!starred.length && (data.plans.length ? html`<button class="btn primary wide" data-act="go" data-to="trainings">Choose workout</button>` : html`<button class="btn primary wide" data-act="newPlan">Create workout</button>`)}
       ${starred.length > 0 && html`<div class="plans">${starred.map((p) => startRow(data, p))}</div>`}
@@ -171,7 +171,7 @@ const rollingNumber = (from, to) => {
   return html`<span class="counter" aria-label="${to}">${[...next].map((digit, i) => (digit === last[i] ? html`<i>${digit}</i>` : html`<i class="turning" ${last[i] === " " ? "data-new=1" : ""}><b>${last[i]}</b><b>${digit}</b></i>`))}</span>`;
 };
 /** Wochenziel erreicht: einmal über den ganzen Bildschirm. Den Ablauf steuert celebrate() in party.js. */
-const celebration = (number, week) => html`<div class="party"><div class="back"></div><div class="hold"></div><h2>Week ${rollingNumber(number - 1, number)}</h2>${week}</div>`;
+const celebration = (number, week) => html`<div class="party"><div class="back"></div><div class="line"><div class="hold"></div><h2>Week ${rollingNumber(number - 1, number)}</h2></div>${week}</div>`;
 
 /** Direkt nach dem Beenden: das Wichtigste auf einen Blick. Die Flamme füllt sich mit jedem Training bis zum Wochenziel. */
 export function finishedSummary(data, w, party) {
