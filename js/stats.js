@@ -92,10 +92,10 @@ const favourite = (values) => {
 /** Zahlen über alle Trainings. day: Wochentag 0-6 wie Date.getDay(). */
 export function overall(data, now = new Date()) {
   const all = finished(data), range = [new Date(0), new Date(8.64e15)], sum = summary(data, range);
-  // Wie in weekLevel(): Wochen mit erreichtem Ziel zählen, nur eine Woche ohne Training beendet die Serie.
+  // Wie in weekLevel(): Jede Woche ohne erreichtes Ziel beendet die Serie.
   let streak = 0, run = 0, last = null;
   for (const [week, { reached }] of trainedWeeks(data)) {
-    if (!last || weekKey(addDays(`${last}T12:00`, 7)) !== week) run = 0;
+    if (!reached || !last || weekKey(addDays(`${last}T12:00`, 7)) !== week) run = 0;
     if (reached) run++;
     streak = Math.max(streak, run); last = week;
   }
@@ -210,13 +210,13 @@ function trainedWeeks(data) {
 }
 
 /**
- * Die Woche der Serie: { number, count, goal, reached }. Die Zahl sagt, wie viele Wochen das Ziel erreicht wurde, und beginnt
- * bei 0. Eine Woche mit weniger Trainings hält sie an, erst eine Woche ohne Training setzt sie zurück.
+ * Die Woche der Serie: { number, count, goal, reached }. Die Zahl sagt, wie viele Wochen hintereinander das Ziel
+ * erreicht wurde. Endet eine Woche ohne erreichtes Ziel, beginnt sie wieder bei 0. Die laufende Woche setzt nichts zurück.
  */
 export function weekLevel(data, now = new Date()) {
   const weeks = trainedWeeks(data), key = weekKey(now), week = weeks.get(key), count = week?.count ?? 0;
   const goal = week?.goal ?? data.settings.weekGoal, reached = count >= goal;
   let number = reached ? 1 : 0;
-  for (let day = addDays(now, -7), past; (past = weeks.get(weekKey(day))); day = addDays(day, -7)) if (past.reached) number++;
+  for (let day = addDays(now, -7), past; (past = weeks.get(weekKey(day)))?.reached; day = addDays(day, -7)) number++;
   return { number, count, goal, reached };
 }
