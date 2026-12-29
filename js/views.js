@@ -188,8 +188,8 @@ export function history(data, w, back) {
   const known = exerciseMap(data), sets = w.entries.flatMap(workSets), moved = stats.volume(sets);
   return html`${top(w.name, back)}
     <section class="body"><p class="lead">${dateText(w.startedAt, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-      <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div><div><dt>Sets</dt><dd>${sets.length}</dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
-      <h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${workSets(e).map((s) => setText(known.get(e.exerciseId)?.type, s)).join(", ") || "Warm-up only"}</small></span></button>`)}</div>
+      <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div>${sets.length > 0 && html`<div><dt>Sets</dt><dd>${sets.length}</dd></div>`}${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
+      ${w.entries.length > 0 && html`<h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${workSets(e).map((s) => setText(known.get(e.exerciseId)?.type, s)).join(", ") || "Warm-up only"}</small></span></button>`)}</div>`}
       <button class="btn wide" data-act="go" data-to="bearbeiten-${w.id}">Edit</button>
       <button class="link quiet center" data-act="deleteWorkout" data-id="${w.id}">Delete workout</button></section>`;
 }

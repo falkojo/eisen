@@ -541,10 +541,11 @@ const actions = {
 
   finish: async () => {
     const w = store.data.active, sets = w.entries.flatMap((x) => x.sets), done = sets.filter((s) => s.done), open = sets.length - done.length;
-    if (!done.length) { toast("Check off at least one set first."); return; }
-    if (open && !(await ask("Finish workout?", open === 1 ? "One set is still open and will not be saved." : `${open} sets are still open and will not be saved.`, "Finish"))) return;
+    // Ohne Einträge zählt das Training für Woche und Kalender, Gewichte und Verlauf bleiben unberührt.
+    if (!done.length && !(await ask("Finish without entries?", "Nothing is checked off. The workout still counts for your week, but without weights.", "Finish"))) return;
+    if (done.length && open && !(await ask("Finish workout?", open === 1 ? "One set is still open and will not be saved." : `${open} sets are still open and will not be saved.`, "Finish"))) return;
     // Vergessen zu beenden: dann zählt der letzte Satz als Ende.
-    const last = Math.max(...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? Math.max(last, Date.parse(w.startedAt)) : Date.now();
+    const last = Math.max(0, ...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? Math.max(last, Date.parse(w.startedAt)) : Date.now();
     const { rest, work, restSec, restOff, ...finished } = model.finishWorkout(w, new Date(end));
     finished.goal = store.data.settings.weekGoal;
     store.data.workouts.push(finished); store.data.active = null; store.flush();
@@ -557,7 +558,7 @@ const actions = {
   },
   editDone: () => {
     const w = current(), cleaned = model.finishWorkout(w, new Date(w.endedAt));
-    if (!cleaned.entries.length) { toast("At least one set must be checked off."); return; }
+    if (w.entries.length && !cleaned.entries.length) { toast("At least one set must be checked off."); return; }
     store.data.workouts[store.data.workouts.indexOf(w)] = cleaned; store.flush(); go(`verlauf-${w.id}`);
   },
   deleteWorkout: async ({ id }) => {
