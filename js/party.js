@@ -147,8 +147,8 @@ export function celebrate(party, home, level) {
     const middle = t < MERGE ? mix(at.rest, w / 2, smooth(between(t, GO, GO + 0.6))) : x, cy = floor - 46 * unit * smooth(between(t, HIT + 0.6, COLOR_OUT[0]));
     glow(stage, middle, (t < LEAP ? floor - lift * smooth(between(t, GO, GO + 0.6)) : hop) - 55 * unit, 380, (1 - way) * track(t, [[0.5, 0], [GO, 0.35], [MERGE, 1.15], [HIT, 0.7], [COLOR_OUT[1], 0.7], [COLOR_OUT[1] + 0.2, 0.9]]));
     [["#d8403a", 0], ["#ff7446", 0.05], [null, 0.1]].forEach(([color, late]) => {
-      const r = 1.3 * reach * track(t - late, [[HIT, 0], [HIT + COLOR_IN, 1, "out"], [COLOR_OUT[0], 1], [COLOR_OUT[1], 0, "in"]]);
-      if (r <= 0) return;
+      const spread = (l) => 1.3 * reach * track(t - l, [[HIT, 0], [HIT + COLOR_IN, 1, "out"], [COLOR_OUT[0], 1], [COLOR_OUT[1], 0, "in"]]), r = spread(late);
+      if (r <= 0 || (color && spread(0.1) >= reach)) return; // die innerste deckt schon alles zu
       const sun = color ?? ctx.createRadialGradient(x, cy, 0, x, cy, reach);
       if (!color) [[0, "#ff9a55"], [0.35, "#fb6b45"], [1, "#d43f38"]].forEach(([spot, c]) => sun.addColorStop(spot, c));
       ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(x, cy, r, 0, 2 * Math.PI); ctx.fill();
@@ -156,8 +156,8 @@ export function celebrate(party, home, level) {
     // Schweife: beim Tanz zieht jede Flamme ihre Farbe hinter sich her.
     if (t > GO + 0.1 && t < MERGE + 0.12) for (const i of [1, 0]) {
       const tail = new Path2D(), cx = ((i ? 57 : 35) - 50) * unit, mid = (i ? 38 : 27) * unit;
-      for (let k = 0; k < 96; k++) { // ein Stück Bahn, das spitz ausläuft
-        const spot = orbit(i, t - 0.0032 * k), r = (i ? 25 : 18) * unit * (1 - k / 96) ** 1.1;
+      for (let k = 0; k < 56; k++) { // ein Stück Bahn, das spitz ausläuft
+        const spot = orbit(i, t - 0.0055 * k), r = (i ? 25 : 18) * unit * (1 - k / 56) ** 1.1;
         tail.moveTo(spot.x + cx + r, spot.y - mid); tail.arc(spot.x + cx, spot.y - mid, r, 0, 2 * Math.PI);
       }
       ctx.globalAlpha = 0.42 * clamp(2 * orbit(i, t).speed) * (1 - between(t, MERGE - 0.1, MERGE + 0.1)); ctx.fillStyle = COLORS[i ? "large" : "small"][0]; ctx.fill(tail);
