@@ -22,7 +22,7 @@ export function demoPage() {
 <meta name="robots" content="noindex">
 <meta property="og:title" content="Duo Demo">
 <meta property="og:description" content="Workout log for the gym, filled with sample workouts">
-<meta property="og:image" content="https://falkojo.github.io/eisen/icons/duo-512.png">`)
+<meta property="og:image" content="https://falkojo.github.io/eisen/icons/plate-512.png">`)
     .replace('app-title" content="Duo"', 'app-title" content="Duo Demo"')
     .replace(/<link rel="manifest".*>\n/, "")
     .replace(/(href|src)="(icons|style|js)/g, '$1="../$2');

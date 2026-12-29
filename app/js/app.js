@@ -61,6 +61,8 @@ const TAB = { start: "start", trainings: "trainings", plan: "trainings", einstel
 
 function render() {
   document.documentElement.dataset.color = store.data.settings.color;
+  // Das iPhone nimmt dieses Symbol beim Hinzufügen zum Home-Bildschirm. Danach ändert es sich nicht mehr.
+  document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", new URL(`../icons/plate-${store.data.settings.color}-180.png`, import.meta.url));
   $("view").innerHTML = content();
   const live = route.page === "training" || route.page === "bearbeiten";
   document.body.dataset.page = route.page;
