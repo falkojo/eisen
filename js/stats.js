@@ -195,28 +195,28 @@ export function setWeekGoal(data, goal, now = new Date()) {
 /**
  * Wochen mit Training, älteste zuerst: Map Montag -> { count, goal, reached }. Es gilt das Ziel aus settings.goals. Für
  * Wochen vor der ersten Änderung gilt das Ziel, das beim letzten Training galt (w.goal). Noch ältere Trainings haben
- * keines, dort zählt jede Woche mit Training. Einmal erreicht bleibt erreicht, auch wenn das Ziel danach steigt.
+ * keines, dort zählt jede Woche mit Training. In der laufenden Woche gilt sonst das eingestellte Ziel. Einmal erreicht bleibt erreicht, auch wenn das Ziel danach steigt.
  */
 function trainedWeeks(data) {
-  const weeks = new Map(), { goals = [] } = data.settings;
+  const weeks = new Map(), { goals = [], weekGoal } = data.settings, current = weekKey(new Date());
   for (const w of finished(data)) {
     const key = weekKey(w.startedAt), last = weeks.get(key), count = (last?.count ?? 0) + 1;
     if (last?.fixed) { last.count = count; continue; }
     const fixed = w.goal > 0 && count >= w.goal;
-    weeks.set(key, { count, fixed, goal: fixed ? w.goal : goals.findLast((g) => g.from <= key)?.goal ?? w.goal ?? 1 });
+    weeks.set(key, { count, fixed, goal: fixed ? w.goal : goals.findLast((g) => g.from <= key)?.goal ?? (key === current ? weekGoal : w.goal ?? 1) });
   }
   for (const week of weeks.values()) week.reached = week.count >= week.goal;
   return weeks;
 }
 
 /**
- * Die Woche der Serie: { number, count, goal, reached }. Die Zahl beginnt bei 1 und steigt nur, wenn ein Wochenziel erreicht
- * ist. Eine Woche mit weniger Trainings hält sie an, erst eine Woche ohne Training setzt sie zurück.
+ * Die Woche der Serie: { number, count, goal, reached }. Die Zahl sagt, wie viele Wochen das Ziel erreicht wurde, und beginnt
+ * bei 0. Eine Woche mit weniger Trainings hält sie an, erst eine Woche ohne Training setzt sie zurück.
  */
 export function weekLevel(data, now = new Date()) {
   const weeks = trainedWeeks(data), key = weekKey(now), week = weeks.get(key), count = week?.count ?? 0;
-  const goal = week?.fixed || key !== weekKey(new Date()) && week ? week.goal : data.settings.weekGoal, reached = count >= goal;
-  let number = reached ? 2 : 1;
+  const goal = week?.goal ?? data.settings.weekGoal, reached = count >= goal;
+  let number = reached ? 1 : 0;
   for (let day = addDays(now, -7), past; (past = weeks.get(weekKey(day))); day = addDays(day, -7)) if (past.reached) number++;
   return { number, count, goal, reached };
 }
