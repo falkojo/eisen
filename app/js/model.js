@@ -134,8 +134,10 @@ export function toggleLink(list, i) {
   else list.forEach((x, j) => { if (j === i || j === i + 1 || (a && x.group === a) || (b && x.group === b)) x.group = id; });
   tidyGroups(list);
 }
+/** Die Übung selbst und alle, die mit ihr im Supersatz stehen. */
+export const matesOf = (list, item) => list.filter((x) => x === item || (item?.group && x.group === item.group));
 /** Pause einer Übung, im Supersatz die längste der Gruppe. */
-export const restOf = (entries, entry) => Math.max(0, ...entries.filter((x) => x === entry || (entry?.group && x.group === entry.group)).map((x) => x.restSec));
+export const restOf = (entries, entry) => Math.max(0, ...matesOf(entries, entry).map((x) => x.restSec));
 /** Die Pause, die gerade gilt, 0 für keine. w.restOff schaltet sie für das ganze Training aus. In einem Training ohne Übungen ist es die vorab gewählte (w.restSec) oder der Startwert. */
 export const restNow = (w) => (w.restOff ? 0 : w.entries.length ? restOf(w.entries, currentEntry(w)) : w.restSec ?? START.restSec);
 /** Die Übung, die gerade dran ist: die zuletzt trainierte, solange sie offene Sätze hat, sonst die nächste offene. */

@@ -1,7 +1,7 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
 import { flames } from "./flame.js";
-import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, suggestion, workSets } from "./model.js";
+import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
 import * as stats from "./stats.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
@@ -15,7 +15,7 @@ export const setText = (type, s) =>
 export const timeUnit = (ex) => (ex?.muscle === "cardio" ? 60 : 1);
 const range = (from, to) => (to > from ? `${fmt(from)} to ${fmt(to)}` : fmt(from));
 const goal = (item, ex) => `${range(item.repsMin / timeUnit(ex), item.repsMax / timeUnit(ex))} ${ex?.type !== "time" ? "reps" : timeUnit(ex) === 60 ? "min" : "sec"}`;
-const targetText = (item, ex) => [item.repsMin ? `${item.sets} × ${goal(item, ex)}` : plural(item.sets, "set", "sets"), item.restSec && `Rest ${clock(item.restSec)}`].filter(Boolean).join(", ");
+const targetText = (item, ex) => [item.repsMin ? `${item.sets} × ${goal(item, ex)}` : plural(item.sets, "set", "sets"), !item.group && item.restSec && `Rest ${clock(item.restSec)}`].filter(Boolean).join(", ");
 
 const stepRow = ([key, name, text, less, more]) => html`<div class="row"><span><b>${name}</b></span><div class="stepper"><button class="round" data-act="menuStep" data-key="${key}" data-d="-1" aria-label="Decrease ${name}" ${less ? "" : "disabled"}>−</button><output id="m-${key}">${text}</output><button class="round" data-act="menuStep" data-key="${key}" data-d="1" aria-label="Increase ${name}" ${more ? "" : "disabled"}>+</button></div></div>`;
 export const restText = (sec) => (sec ? clock(sec) : "No rest");
@@ -33,6 +33,10 @@ export const itemMenu = (m) => html`<div class="head">${m.back && html`<button c
     ${m.links.map(({ at, name, on }) => html`<label class="row"><span><b>Superset</b><small>with ${name}</small></span><input type="checkbox" class="switch" data-in="menuLink" data-at="${at}" ${on ? "checked" : ""}></label>`)}
     ${m.replace && html`<button class="row" data-act="menuReplace"><span><b>Replace</b></span>${icon("swap")}</button>`}
     <button class="row danger" data-act="menuRemove"><span><b>Remove</b></span>${icon("trash")}</button></div>`;
+
+/** Die gemeinsame Pause eines Supersatzes, sie läuft nach jeder Runde. */
+export const supersetMenu = (rest, back) => html`<div class="head">${back && html`<button class="round back" data-act="workoutMenu" aria-label="Back">${icon("back")}</button>`}<h2>Superset</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
+  <div class="row"><span><b>Rest</b></span><output id="m-rest">${restText(rest)}</output></div>${wheel("item", rest)}`;
 
 /** Zeilen für das freiwillige Ziel eines Planeintrags. */
 export function goalSteps(item, ex) {
@@ -200,14 +204,14 @@ export function history(data, w, back) {
 /* ---------- Eigenes Training bearbeiten ---------- */
 
 /** Liste mit Griffen zum Verschieben. Supersätze sind ein eigener Block mit eigenem Griff, siehe sort.js. */
-function sorter(items, known, row) {
+function sorter(items, known, row, rest = true) {
   const grip = (name) => html`<button class="grip" aria-label="Move ${name}">${icon("grip")}</button>`;
   const one = (item, i) => html`<div class="sort" data-i="${i}"><i class="bin">${icon("trash")}</i>${row(item, i)}${grip(exerciseName(known, item.exerciseId))}</div>`, blocks = [];
   for (let i = 0; i < items.length; i++) {
     const from = i;
     while (isLinked(items, i)) i++;
     const names = items.slice(from, i + 1);
-    blocks.push(from === i ? one(items[i], i) : html`<div class="sort set-of"><p class="super">${icon("link")}Superset</p>${grip(`superset ${from + 1}`)}<div class="mates">${names.map((item, n) => one(item, from + n))}</div></div>`);
+    blocks.push(from === i ? one(items[i], i) : html`<div class="sort set-of">${rest ? html`<button class="super" data-act="supersetMenu" data-i="${from}">${icon("link")}Superset<small>${restOf(items, items[from]) > 0 && `Rest ${clock(restOf(items, items[from]))}`}</small></button>` : html`<p class="super">${icon("link")}Superset</p>`}${grip(`superset ${from + 1}`)}<div class="mates">${names.map((item, n) => one(item, from + n))}</div></div>`);
   }
   return html`<div class="sorter">${blocks}</div>`;
 }
@@ -216,7 +220,7 @@ function sorter(items, known, row) {
 export function workoutMenu(data, w, live) {
   const known = exerciseMap(data);
   return html`<div class="head"><h2>${w.name}</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
-    ${sorter(w.entries, known, (item, i) => html`<button class="row" data-act="entryMenu" data-e="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${plural(workSets(item).length, "set", "sets")}${live && item.restSec > 0 && `, Rest ${clock(item.restSec)}`}</small></span></button>`)}
+    ${sorter(w.entries, known, (item, i) => html`<button class="row" data-act="entryMenu" data-e="${i}"><span><b>${exerciseName(known, item.exerciseId)}</b><small>${plural(workSets(item).length, "set", "sets")}${live && !item.group && item.restSec > 0 && `, Rest ${clock(item.restSec)}`}</small></span></button>`, live)}
     <button class="btn wide" data-act="pickForWorkout">Add exercises</button>
     ${live && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}`;
 }
