@@ -295,6 +295,8 @@ function drawMenu() {
   placeWheels(sheet);
 }
 function itemMenu() {
+  // Der Supersatz hat eine gemeinsame Pause, sie steht nur an seinem Kopf.
+  if (menu.shared) return views.supersetMenu(model.restOf(menuList(), menu.item), menu.where === "entry");
   const { where, item } = menu, known = model.exerciseMap(store.data), ex = known.get(item.exerciseId), name = (x) => known.get(x.exerciseId)?.name ?? "Exercise";
   let steps;
   if (where === "entry") {
@@ -303,7 +305,7 @@ function itemMenu() {
       ex?.type !== "time" && ["warmup", "Warm-up sets", warm, warm > 0 && !item.sets[warm - 1].done, warm < 5]].filter(Boolean);
   } else steps = [["sets", "Sets", item.sets, item.sets > 1, item.sets < 20], ex?.type !== "time" && ["warmup", "Warm-up sets", item.warmup, item.warmup > 0, item.warmup < 5]].filter(Boolean);
   const list = menuList(), i = list.indexOf(item);
-  return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" ? null : item.restSec, wheel: menu.wheel, replace: route.page !== "bearbeiten", goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
+  return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" || item.group ? null : item.restSec, wheel: menu.wheel, replace: route.page !== "bearbeiten", goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
     links: [i - 1, i].filter((at) => list[at] && list[at + 1]).map((at) => ({ at, name: name(list[at === i ? i + 1 : at]), on: model.isLinked(list, at) })) });
 }
 /** Verwirft das laufende Training aus der Leiste unten, "Undo" holt es zurück. */
@@ -394,11 +396,13 @@ function turnRest(id, sec) {
   if (id === "now") {
     const now = model.currentEntry(w);
     if (!now) w.restSec = sec;
-    for (const x of w.entries) if (x === now || (now.group && x.group === now.group)) x.restSec = sec;
+    for (const x of model.matesOf(w.entries, now)) x.restSec = sec;
   } else {
-    const { item } = menu, { exerciseId } = item;
-    item.restSec = sec; $("m-rest").textContent = views.restText(sec);
-    if (menu.where === "entry") {
+    $("m-rest").textContent = views.restText(sec);
+    for (const x of model.matesOf(menuList(), menu.item)) {
+      const { exerciseId } = x;
+      x.restSec = sec;
+      if (menu.where !== "entry") continue;
       const planned = planById(w.planId)?.items.find((x) => x.exerciseId === exerciseId);
       if (planned) planned.restSec = sec; else data.exerciseDefaults[exerciseId] = { ...model.targets(data, exerciseId), restSec: sec };
     }
@@ -525,6 +529,7 @@ const actions = {
   workDone: () => { const { work } = store.data.active; workDone(work.target ? Math.min(Date.now(), work.startedAt + work.target * 1000) : Date.now()); },
   workCancel: () => { delete store.data.active.work; store.flush(); tick(); },
   addSet: ({ e }) => { current().entries[+e].sets.push(model.emptySet()); commit(); },
+  supersetMenu: ({ i }) => openMenu({ where: route.page === "plan" ? "plan" : "entry", item: menuList()[+i], shared: true }),
   entryMenu: ({ e }) => openMenu({ where: "entry", item: current().entries[+e] }),
   menuStep: ({ key, d }) => { stepMenu(key, +d); keepScroll(commit); drawMenu(); },
   workoutMenu: () => openMenu({ where: "workout" }),
