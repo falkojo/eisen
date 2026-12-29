@@ -631,6 +631,7 @@ const inputs = {
   },
   menuLink: () => { const list = menuList(); model.toggleLink(list, list.indexOf(menu.item)); keepScroll(commit); drawMenu(); },
   planName: (el) => { planById(route.id).name = el.value.trim() || "Workout"; },
+  workoutName: (el) => { timed(el).name = el.value.trim() || "Workout"; },
   toggle: (el) => { store.data.settings[el.dataset.key] = el.checked; },
   search: (el) => { filter.q = el.value; searchResults(); },
   pickSearch: (el) => { picker.q = el.value; pickResults(); },
@@ -643,8 +644,10 @@ const inputs = {
   },
 };
 document.addEventListener("input", (e) => { const fn = inputs[e.target.dataset?.in]; if (fn) { fn(e.target); store.saveSoon(); } });
-document.addEventListener("focusin", (e) => { if (e.target.matches?.(".set input")) setTimeout(() => e.target.select(), 0); });
+document.addEventListener("focusin", (e) => { if (e.target.matches?.(".set input, .rename")) setTimeout(() => e.target.select(), 0); });
 document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "set") finishTypedSet(e.target, e.relatedTarget); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches?.(".rename")) e.target.blur(); });
+document.addEventListener("focusout", (e) => { if (e.target.matches?.(".rename")) e.target.value = timed(e.target)?.name ?? ""; });
 
 /* Uhrzeiten: Das Drehrad des Handys meldet jede Zwischenstellung, deshalb wird nur der Text erneuert und das Feld bleibt stehen. */
 const timed = (el) => (store.data.active?.id === el.dataset.id ? store.data.active : workoutById(el.dataset.id));

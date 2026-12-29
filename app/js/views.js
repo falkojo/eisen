@@ -138,6 +138,9 @@ function entryCard(data, known, workout, entry, e, editing) {
 /** Uhrzeit zum Antippen. Das unsichtbare Feld darüber öffnet das Drehrad des Handys. */
 const timeField = (w, key) => html`<label class="time-field"><span>${timeOfDay(w[key])}</span><input type="time" data-time="${key}" data-id="${w.id}" value="${timeOfDay(w[key])}" aria-label="${key === "startedAt" ? "Start time" : "End time"}"></label>`;
 
+/** Name eines Trainings. Ohne eigene Vorlage oder ohne Einträge ist er ein Feld im Look der Überschrift und gilt nur für dieses eine. */
+const workoutName = (w) => (w.planId && w.entries.length ? w.name : html`<input class="rename" data-in="workoutName" data-id="${w.id}" value="${w.name}" placeholder="Workout" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Workout name">`);
+
 /** Laufendes Training, mit editing ein altes zum Ändern. */
 export function workout(data, w, editing) {
   const known = exerciseMap(data), sets = w.entries.flatMap((e) => e.sets), done = sets.filter((s) => s.done).length;
@@ -146,7 +149,7 @@ export function workout(data, w, editing) {
       <b>${dateText(w.startedAt, { day: "numeric", month: "short" })}</b>
       <div class="duo-pill">${!editing && html`<button class="${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon(w.restOff ? "timerOff" : "timer")}<span id="rest-now" hidden>${restLabel(w)}</span></button>`}<button data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button></div>
       ${!editing && html`<i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i>`}</header>
-    <section class="body"><div class="name"><h1>${w.name}</h1>${!editing && html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
+    <section class="body"><div class="name"><h1>${workoutName(w)}</h1>${!editing && html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
         <p>${editing ? html`${timeField(w, "startedAt")} to ${timeField(w, "endedAt")}` : html`Started ${timeField(w, "startedAt")}`}</p></div>
       ${w.entries.map((entry, e) => entryCard(data, known, w, entry, e, editing))}
       <button class="btn wide ${w.entries.length ? "" : "primary"}" data-act="pickForWorkout">Add exercises</button>
@@ -186,7 +189,7 @@ export function finishedSummary(data, w, party) {
 
 export function history(data, w, back) {
   const known = exerciseMap(data), sets = w.entries.flatMap(workSets), moved = stats.volume(sets);
-  return html`${top(w.name, back)}
+  return html`${top(workoutName(w), back)}
     <section class="body"><p class="lead">${dateText(w.startedAt, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
       <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div>${sets.length > 0 && html`<div><dt>Sets</dt><dd>${sets.length}</dd></div>`}${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
       ${w.entries.length > 0 && html`<h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${workSets(e).map((s) => setText(known.get(e.exerciseId)?.type, s)).join(", ") || "Warm-up only"}</small></span></button>`)}</div>`}
