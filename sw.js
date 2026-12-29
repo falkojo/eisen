@@ -1,5 +1,5 @@
 // Hält die App offline verfügbar. VERSION und FILES schreibt `npm run release`.
-const VERSION = "8ae0f7924143";
+const VERSION = "5b40ada428df";
 const FILES = ["./","demo/","demo/index.html","icons/duo-180.png","icons/duo-192.png","icons/duo-512.png","index.html","js/app.js","js/demo.js","js/exercises.js","js/flame.js","js/model.js","js/party.js","js/sort.js","js/stats.js","js/store.js","js/swipe.js","js/ui.js","js/views.js","js/wheel.js","manifest.webmanifest","style.css"];
 const CACHE = `eisen-${VERSION}`;
 

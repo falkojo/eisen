@@ -24,7 +24,7 @@ const HOT = { small: ["#ffb03f", "#ffd27a"], large: ["#ffe9bd", "#fff6e2"], both
 
 /** Fläche über dem ganzen Bildschirm. Gemessen wird in CSS-Pixeln, x und floor ist der Platz der Flamme, unit ihre Größe. */
 function open(party) {
-  const canvas = document.createElement("canvas"), w = party.clientWidth, h = party.clientHeight, sharp = Math.min(window.devicePixelRatio || 1, Math.sqrt(2.4e6 / (w * h)));
+  const canvas = document.createElement("canvas"), w = party.clientWidth, h = party.clientHeight, sharp = Math.min(window.devicePixelRatio || 1, Math.sqrt(2e6 / (w * h)));
   canvas.width = Math.round(w * sharp); canvas.height = Math.round(h * sharp); canvas.className = "sky";
   const side = document.createElement("canvas").getContext("2d");
   side.canvas.width = canvas.width; side.canvas.height = canvas.height;
@@ -156,8 +156,8 @@ export function celebrate(party, home, level) {
     // Schweife: beim Tanz zieht jede Flamme ihre Farbe hinter sich her.
     if (t > GO + 0.1 && t < MERGE + 0.12) for (const i of [1, 0]) {
       const tail = new Path2D(), cx = ((i ? 57 : 35) - 50) * unit, mid = (i ? 38 : 27) * unit;
-      for (let k = 0; k < 56; k++) { // ein Stück Bahn, das spitz ausläuft
-        const spot = orbit(i, t - 0.0055 * k), r = (i ? 25 : 18) * unit * (1 - k / 56) ** 1.1;
+      for (let k = 0; k < 130; k++) { // ein Stück Bahn, das spitz ausläuft
+        const spot = orbit(i, t - 0.0024 * k), r = (i ? 25 : 18) * unit * (1 - k / 130) ** 1.1;
         tail.moveTo(spot.x + cx + r, spot.y - mid); tail.arc(spot.x + cx, spot.y - mid, r, 0, 2 * Math.PI);
       }
       ctx.globalAlpha = 0.42 * clamp(2 * orbit(i, t).speed) * (1 - between(t, MERGE - 0.1, MERGE + 0.1)); ctx.fillStyle = COLORS[i ? "large" : "small"][0]; ctx.fill(tail);
