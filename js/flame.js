@@ -84,16 +84,16 @@ function stage(rect) {
 
 /**
  * Malt beide Flammen und ihre Überschneidung. burn: Radius je Flamme, bis zu dem sie vom Boden aus schon brennt. Der Rand
- * ist weich, dafür entsteht die Farbe erst auf der Nebenfläche side.
+ * ist weich, dafür entsteht die Farbe erst auf der Nebenfläche side. at: wo deren Ecke auf der Zeichenfläche liegt.
  */
-export function paint(ctx, [small, large], colors, alpha, burn, side) {
+export function paint(ctx, [small, large], colors, alpha, burn, side, at = [0, 0]) {
   if (alpha <= 0) return;
   const layer = (fill, path, inside, ...flames) => {
     const open = burn ? flames.filter((i) => burn[i] < BURNT) : [];
     if (burn && flames.some((i) => burn[i] <= 0)) return;
     const c = open.length ? side : ctx;
     c.save();
-    if (open.length) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(ctx.getTransform()); } else c.globalAlpha = alpha;
+    if (open.length) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); const m = ctx.getTransform(); m.e -= at[0]; m.f -= at[1]; c.setTransform(m); } else c.globalAlpha = alpha;
     if (inside) { c.save(); c.clip(inside); }
     c.fillStyle = fill; c.fill(path);
     if (inside) c.restore();
@@ -103,7 +103,7 @@ export function paint(ctx, [small, large], colors, alpha, burn, side) {
       c.globalCompositeOperation = "destination-in"; c.fillStyle = edge; c.fillRect(-2 * MARGIN, -2 * MARGIN, 2 * FIELD.x, 2 * FIELD.y);
     }
     c.restore();
-    if (open.length) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(side.canvas, 0, 0); ctx.restore(); }
+    if (open.length) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(side.canvas, ...at); ctx.restore(); }
   };
   layer(colors.large, large, null, 1); layer(colors.small, small, null, 0); layer(colors.both, small, large, 0, 1);
   ctx.globalAlpha = 1;
