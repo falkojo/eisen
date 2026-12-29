@@ -302,9 +302,9 @@ function itemMenu() {
     steps = [["sets", "Sets", work.length, work.length > 1 && !work.at(-1).done, work.length < 20],
       ex?.type !== "time" && ["warmup", "Warm-up sets", warm, warm > 0 && !item.sets[warm - 1].done, warm < 5]].filter(Boolean);
   } else steps = [["sets", "Sets", item.sets, item.sets > 1, item.sets < 20], ex?.type !== "time" && ["warmup", "Warm-up sets", item.warmup, item.warmup > 0, item.warmup < 5]].filter(Boolean);
-  const list = menuList(), i = list.indexOf(item), next = list[i + 1];
+  const list = menuList(), i = list.indexOf(item);
   return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" ? null : item.restSec, wheel: menu.wheel, replace: route.page !== "bearbeiten", goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
-    link: next ? { name: name(next), on: model.isLinked(list, i) } : null });
+    links: [i - 1, i].filter((at) => list[at] && list[at + 1]).map((at) => ({ at, name: name(list[at === i ? i + 1 : at]), on: model.isLinked(list, at) })) });
 }
 /** Verwirft das laufende Training aus der Leiste unten, "Undo" holt es zurück. */
 function dropActive() {
@@ -629,7 +629,7 @@ const inputs = {
     [item.repsMin, item.repsMax] = !el.checked ? [0, 0] : ex?.muscle === "cardio" ? [1200, 1200] : ex?.type === "time" ? [30, 60] : [8, 12];
     keepScroll(commit); drawMenu();
   },
-  menuLink: () => { const list = menuList(); model.toggleLink(list, list.indexOf(menu.item)); keepScroll(commit); drawMenu(); },
+  menuLink: (el) => { model.toggleLink(menuList(), +el.dataset.at); keepScroll(commit); drawMenu(); },
   planName: (el) => { planById(route.id).name = el.value.trim() || "Workout"; },
   workoutName: (el) => { timed(el).name = el.value.trim() || "Workout"; },
   toggle: (el) => { store.data.settings[el.dataset.key] = el.checked; },
