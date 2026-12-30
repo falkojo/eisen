@@ -301,3 +301,18 @@ test("Training ohne Einträge zählt, lässt Gewichte und letzte Werte aber in R
   assert.deepEqual(s.weekLevel(read, now), { number: 2, count: 1, goal: 1, reached: true });
   assert.deepEqual(s.calendar(read, 2026, 12)["2026-12-29"], ["away"]);
 });
+
+test("Datum eines Trainings ändern: Uhrzeit und Dauer bleiben, Serie und Ziel ziehen mit", () => {
+  const d = m.emptyData(), now = new Date("2026-12-30T12:00"), add = (at, goal) => { const w = { ...workout(at, `${at}:00`, { [B]: [set(50, 5)] }), goal }; w.endedAt = new Date(Date.parse(w.startedAt) + 36e5).toISOString(); d.workouts.push(w); return w; };
+  d.settings.weekGoal = 2;
+  add("2026-12-22T18:00", 2); const w = add("2026-12-29T18:30", 2);
+  assert.equal(s.weekLevel(d, now).number, 0);
+  assert.ok(s.moveWorkout(d, w, "2026-12-23", now));
+  assert.deepEqual([w.startedAt, w.endedAt], [new Date("2026-12-23T18:30").toISOString(), new Date("2026-12-23T19:30").toISOString()]);
+  assert.deepEqual(s.weekLevel(d, now), { number: 1, count: 0, goal: 2, reached: false });
+  for (const bad of ["", "2026-12-31", "0002-01-01"]) assert.ok(!s.moveWorkout(d, w, bad, now)); assert.equal(s.dayKey(w.startedAt), "2026-12-23");
+  assert.ok(s.moveWorkout(d, w, "2026-12-30", now)); assert.deepEqual([w.startedAt, w.endedAt], [new Date("2026-12-30T11:00").toISOString(), now.toISOString()]); // 18:30 kommt heute noch
+  // Damals galt ein höheres Ziel: das heutige darf die Woche nicht erfüllen.
+  d.workouts = []; d.settings.goals = [{ from: "2026-12-14", goal: 3 }, { from: "2026-12-28", goal: 2 }]; add("2026-12-22T18:00", 3); const late = add("2026-12-29T18:30", 2);
+  s.moveWorkout(d, late, "2026-12-23", now); assert.equal(late.goal, 3); assert.equal(s.weekLevel(d, now).number, 0);
+});

@@ -3,11 +3,11 @@ import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
 import { grow } from "./flame.js";
 import { celebrate } from "./party.js";
-import { exerciseHistory, setWeekGoal } from "./stats.js";
+import { dayKey, exerciseHistory, moveWorkout, setWeekGoal } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSheetSwipe, initSwipe } from "./swipe.js";
-import { ask, clock, closeSheet, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, minutes, parseNum, timeOfDay, toast } from "./ui.js";
+import { ask, clock, closeSheet, dateText, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, minutes, parseNum, timeOfDay, toast } from "./ui.js";
 import * as views from "./views.js";
 import { initWheel, placeWheels } from "./wheel.js";
 
@@ -670,8 +670,21 @@ document.addEventListener("focusout", ({ target: el }) => {
   if (!w || el.value === timeOfDay(w[key])) return;
   el.value = timeOfDay(w[key]); toast(key === "startedAt" ? "This start time does not fit." : "This end time does not fit.");
 });
+document.addEventListener("change", ({ target: el }) => {
+  const format = el.dataset?.date, w = format && workoutById(el.dataset.id);
+  if (!w || !moveWorkout(store.data, w, el.value)) return;
+  store.flush();
+  el.previousElementSibling.textContent = dateText(w.startedAt, views.DAY[format]);
+  // Heute kann die Uhrzeit mitgerückt sein.
+  for (const field of document.querySelectorAll("[data-time]")) { field.value = timeOfDay(w[field.dataset.time]); field.previousElementSibling.textContent = field.value; }
+});
+document.addEventListener("focusout", ({ target: el }) => {
+  const w = el.dataset?.date && workoutById(el.dataset.id);
+  if (!w || el.value === dayKey(w.startedAt)) return;
+  el.value = dayKey(w.startedAt); toast("This date does not fit.");
+});
 // Am Computer öffnet erst ein eigener Aufruf die Auswahl, am Handy der Tipp selbst.
-document.addEventListener("click", ({ target: el }) => { if (el.dataset?.time && matchMedia("(hover: hover)").matches) try { el.showPicker(); } catch { /* Eintippen geht trotzdem */ } });
+document.addEventListener("click", ({ target: el }) => { if ((el.dataset?.time || el.dataset?.date) && matchMedia("(hover: hover)").matches) try { el.showPicker(); } catch { /* Eintippen geht trotzdem */ } });
 
 /* ---------- Start ---------- */
 
