@@ -239,6 +239,18 @@ export function setTime(w, key, text, now = new Date()) {
   return false;
 }
 
+/**
+ * Legt ein beendetes Training auf einen anderen Tag "2026-12-28", Uhrzeit und Dauer bleiben. Heute zu einer Uhrzeit, die
+ * noch kommt, endet es jetzt. Liefert false und ändert nichts, wenn der Tag in der Zukunft liegt oder keiner ist.
+ */
+export function setDate(w, text, now = new Date()) {
+  const [year, month, day] = text.split("-").map(Number), old = new Date(w.startedAt), length = Date.parse(w.endedAt) - old;
+  if (!(year > 1999) || !month || !day || new Date(year, month - 1, day) > now) return false;
+  const start = new Date(year, month - 1, day, old.getHours(), old.getMinutes(), old.getSeconds(), old.getMilliseconds()).getTime(), end = Math.min(start + length, now.getTime());
+  w.startedAt = new Date(end - length).toISOString(); w.endedAt = new Date(end).toISOString();
+  return true;
+}
+
 /** Beendet ein Training und verwirft nicht erledigte Sätze. Verändert das Original nicht. */
 export const finishWorkout = (workout, now = new Date()) => ({
   ...workout, endedAt: now.toISOString(),

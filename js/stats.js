@@ -1,5 +1,5 @@
 import { MUSCLES } from "./exercises.js";
-import { doneSets, exerciseMap } from "./model.js";
+import { doneSets, exerciseMap, setDate } from "./model.js";
 
 export const finished = (data) =>
   data.workouts.filter((w) => w.endedAt).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
@@ -207,6 +207,15 @@ function trainedWeeks(data) {
   }
   for (const week of weeks.values()) week.reached = week.count >= week.goal;
   return weeks;
+}
+
+/** Legt ein Training auf einen anderen Tag, siehe setDate. In einer anderen Woche zählt es für das Ziel, das dort galt. */
+export function moveWorkout(data, w, text, now = new Date()) {
+  const from = weekKey(w.startedAt);
+  if (!setDate(w, text, now)) return false;
+  const key = weekKey(w.startedAt), others = { ...data, workouts: data.workouts.filter((x) => x !== w) };
+  if (key !== from) w.goal = trainedWeeks(others).get(key)?.goal ?? data.settings.goals?.findLast((g) => g.from <= key)?.goal ?? w.goal ?? data.settings.weekGoal;
+  return true;
 }
 
 /**
