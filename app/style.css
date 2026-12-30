@@ -153,7 +153,7 @@ details { margin-top: 10px } summary { cursor: pointer; list-style: none } summa
 /* Icons ohne Fläche schließen bündig mit dem Seitenrand ab */
 .big > .round, #sheet .head > .round:last-child { margin-right: -11px } .top:not(.live) { padding-left: 4px }
 .stepper output, .row output { display: block; line-height: 1 } #sheet > .head { margin-bottom: 8px } #sheet > .head + .sorter > .sort:first-child > .row { padding-top: 8px }
-.thirds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 6px } .thirds > :nth-child(5) { grid-column: span 2 } .thirds dd { font-size: 26px; white-space: nowrap }
+.thirds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 6px } .thirds dd { font-size: 26px; white-space: nowrap } @media (max-width: 370px) { .thirds dd { font-size: 22px } }
 .home > .btn.primary { margin-top: 18px } .lead + .figures { margin-top: 8px }
 .set-of > .super { min-height: 44px; text-align: left } .set-of > .super small { margin-left: 4px; color: var(--soft); font-size: 14px; font-weight: 400 } .set-of > .grip { height: 40px } .set-of { padding-top: 6px } .mates > .sort:first-child > .row { min-height: 52px; padding-top: 4px }
 @media (max-width: 370px) { .area { gap: 14px } .area a { font-size: 22px } }

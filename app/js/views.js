@@ -196,10 +196,12 @@ export function finishedSummary(data, w, party) {
 }
 
 export function history(data, w, back) {
-  const known = exerciseMap(data), sets = w.entries.flatMap(workSets), moved = stats.volume(sets);
+  const known = exerciseMap(data), sets = w.entries.flatMap(workSets);
+  // Die zweite Reihe hat drei Plätze. Ohne Gewicht oder Wiederholungen rückt die Zahl der Übungen nach.
+  const figures = sets.length ? [["Sets", sets.length], ["Reps", sets.reduce((sum, s) => sum + (s.reps || 0), 0)], ["Lifted", stats.volume(sets), "kg"], ["Exercises", w.entries.length]].filter(([, value]) => value > 0).slice(0, 3) : [];
   return html`${top(workoutName(w), back)}
     <section class="body"><p class="lead">${dateField(w, "long")}</p>
-      <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div>${sets.length > 0 && html`<div><dt>Sets</dt><dd>${sets.length}</dd></div>`}${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
+      <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div>${figures.map(([name, value, unit]) => html`<div><dt>${name}</dt><dd>${fmt(value, 0)}${unit && html` <small>${unit}</small>`}</dd></div>`)}</dl>
       ${w.entries.length > 0 && html`<h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${workSets(e).map((s) => setText(known.get(e.exerciseId)?.type, s)).join(", ") || "Warm-up only"}</small></span></button>`)}</div>`}
       <button class="btn wide" data-act="go" data-to="bearbeiten-${w.id}">Edit</button>
       <button class="link quiet center" data-act="deleteWorkout" data-id="${w.id}">Delete workout</button></section>`;
