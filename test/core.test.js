@@ -366,3 +366,21 @@ test("Sätze ohne Werte abhaken: zählen als Training, ändern aber keine Bestwe
   a.done = false; m.setBlank(a, false);
   assert.deepEqual(a, m.emptySet());
 });
+
+test("Gespeichertes Training bearbeiten: Offenes bleibt drin, nur leere Übungen gehen", () => {
+  const d = data(), w = d.workouts.find((x) => x.id === "b"), before = s.records(d, B);
+  w.entries = [
+    { exerciseId: B, restSec: 90, note: "", sets: [set(82.5, 5), set(80, 8, false), m.warmupSet()] },
+    { exerciseId: "klimmzug", restSec: 90, note: "", sets: [m.emptySet(), m.emptySet()] },
+    { exerciseId: "beinpresse", restSec: 90, note: "", sets: [{ ...m.emptySet(), weight: 100 }, { ...m.emptySet(), reps: 9 }] },
+    { exerciseId: "plank", restSec: 90, note: "", sets: [] },
+  ];
+  m.keepOpenSets(d, w);
+  assert.deepEqual(w.entries.map((e) => [e.exerciseId, e.sets.length]), [[B, 3], ["klimmzug", 2], ["beinpresse", 2]]);
+  assert.ok(w.entries.every((e) => e.sets.every((x) => x.done)));
+  assert.deepEqual([w.entries[0].sets[1].weight, w.entries[0].sets[1].reps], [80, 8]);
+  assert.ok(w.entries[1].sets.every((x) => x.blank) && w.entries[2].sets[0].blank && !w.entries[2].sets[1].blank);
+  assert.deepEqual([w.entries[2].sets[0].weight, w.entries[2].sets[1].reps], [100, 9]);
+  assert.deepEqual(s.records(d, B), before);
+  assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))).workouts.find((x) => x.id === "b"), w);
+});

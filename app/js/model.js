@@ -279,3 +279,24 @@ export const finishWorkout = (workout, now = new Date()) => ({
   ...workout, endedAt: now.toISOString(),
   entries: tidyGroups(workout.entries.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length)),
 });
+
+/**
+ * Schließt das Bearbeiten eines gespeicherten Trainings ab, verändert es direkt. Anders als beim Beenden fällt nichts
+ * Offenes raus: Es zählt mit seinen Werten, ganz leere Sätze ohne Werte. Nur Übungen ohne einen einzigen Satz gehen.
+ */
+export function keepOpenSets(data, w) {
+  const known = exerciseMap(data), before = Date.parse(w.startedAt);
+  for (const entry of w.entries) for (const set of entry.sets) {
+    if (set.done) continue;
+    const type = known.get(entry.exerciseId)?.type ?? "weight";
+    if (!set.warmup) {
+      if (isEmpty(type, set)) setBlank(set, true);
+      else if (fillSet(type, set, suggestion(lastSets(data, entry.exerciseId, before), entry, set))) {
+        Object.assign(set, { weight: set.weight ?? 0, reps: set.reps ?? 0, seconds: set.seconds ?? 0 });
+        if (!set.reps) set.blank = true;
+      }
+    }
+    set.done = true;
+  }
+  w.entries = tidyGroups(w.entries.filter((e) => e.sets.length));
+}

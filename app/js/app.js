@@ -91,6 +91,7 @@ function drawChart() {
 
 function navigate() {
   closeSheet(); hideToast();
+  if (route.page === "bearbeiten" && workoutById(route.id)) { model.keepOpenSets(store.data, workoutById(route.id)); store.flush(); }
   route = parse(); dropEmpty();
   const here = route.id ? `${route.page}-${route.id}` : route.page;
   const seen = trail.lastIndexOf(here);
@@ -596,9 +597,7 @@ const actions = {
   },
   editDone: async () => {
     if (!(await checkWeights(current()))) return;
-    const w = current(), cleaned = model.finishWorkout(w, new Date(w.endedAt));
-    if (w.entries.length && !cleaned.entries.length) { toast("At least one set must be checked off."); return; }
-    store.data.workouts[store.data.workouts.indexOf(w)] = cleaned; store.flush(); go(`verlauf-${w.id}`);
+    go(`verlauf-${route.id}`); // navigate schließt das Bearbeiten ab, auch beim Zurückgehen
   },
   deleteWorkout: async ({ id }) => {
     if (!(await ask("Delete workout?", "It will also disappear from your stats.", "Delete", true))) return;
