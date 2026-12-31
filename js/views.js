@@ -1,7 +1,7 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
 import { flames } from "./flame.js";
-import { allExercises, currentEntry, exerciseMap, isLinked, isPlain, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
+import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
 import * as stats from "./stats.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
@@ -125,15 +125,15 @@ function entryCard(data, known, workout, entry, e, editing) {
   const before = Date.parse(workout.startedAt), last = lastSets(data, entry.exerciseId, before);
   const warmups = entry.sets.filter((s) => s.warmup).length;
   const linkedUp = isLinked(workout.entries, e - 1), linked = linkedUp || isLinked(workout.entries, e);
-  const field = (s, i, key, label, mode) => html`<input id="f-${e}-${i}-${key}" data-in="set" data-e="${e}" data-s="${i}" data-key="${key}" inputmode="${mode}" autocomplete="off" value="${s[key] === null ? "" : inputText(key === "seconds" ? s[key] / unit : s[key])}" placeholder="${placeholder(s, key)}" aria-label="${label}, set ${i + 1}">`;
-  const placeholder = (s, key) => { const v = suggestion(last, entry, s)?.[key]; return v || (v === 0 && key === "weight") ? inputText(key === "seconds" ? v / unit : v) : ""; };
+  const field = (s, i, key, label, mode) => html`<input id="f-${e}-${i}-${key}" data-in="set" data-e="${e}" data-s="${i}" data-key="${key}" inputmode="${mode}" autocomplete="off" value="${s[key] === null || (s.blank && !s[key]) ? "" : inputText(key === "seconds" ? s[key] / unit : s[key])}" placeholder="${placeholder(s, key)}" aria-label="${label}, set ${i + 1}">`;
+  const placeholder = (s, key) => { if (s.blank) return "–"; const v = suggestion(last, entry, s)?.[key]; return v || (v === 0 && key === "weight") ? inputText(key === "seconds" ? v / unit : v) : ""; };
   const target = entry.repsMin ? `Goal ${goal(entry, ex)}` : "";
   return html`<article id="e-${e}" class="entry ${linked ? "linked" : ""} ${linkedUp ? "joined" : ""}">${linked && !linkedUp && html`<p class="super">${icon("link")}Superset</p>`}
-    <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Deleted exercise"}</h2></button>${!isTime && html`<button class="round" data-act="blank" data-e="${e}" aria-pressed="${!entry.blank}" aria-label="Enter weight and reps for ${ex?.name ?? "exercise"}">${icon(entry.blank ? "barOff" : "bar")}</button>`}</div>
+    <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Deleted exercise"}</h2></button></div>
     ${target && html`<p class="aim">${target}</p>`}
-    <div class="sets ${isTime ? "time" : ""}">${entry.sets.every((s) => isPlain(entry, s)) ? "" : html`<div class="labels"><span>Set</span><span>${last.length > 0 && "Last"}</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${ex?.assist ? "− kg" : type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>`}
-      ${entry.sets.map((s, i) => html`<div class="set ${s.done ? "done" : ""} ${isPlain(entry, s) ? "warm" : ""}" data-e="${e}" data-s="${i}"><i class="bin">${icon("trash")}</i><b>${s.warmup ? "W" : i + 1 - warmups}</b><span class="muted">${s.warmup ? "Warm-up" : isPlain(entry, s) ? "" : last[i - warmups] ? setText(type, last[i - warmups]) : ""}</span>
-        ${isPlain(entry, s) ? "" : isTime ? field(s, i, "seconds", unit === 60 ? "Minutes" : "Seconds", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Weight", "decimal"), field(s, i, "reps", "Reps", "numeric")]}
+    <div class="sets ${isTime ? "time" : ""}"><div class="labels"><span>Set</span><span>${last.length > 0 && "Last"}</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${ex?.assist ? "− kg" : type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>
+      ${entry.sets.map((s, i) => html`<div class="set ${s.done ? "done" : ""} ${s.warmup ? "warm" : ""}" data-e="${e}" data-s="${i}"><i class="bin">${icon("trash")}</i><b>${s.warmup ? "W" : i + 1 - warmups}</b><span class="muted">${s.warmup ? "Warm-up" : last[i - warmups] ? setText(type, last[i - warmups]) : ""}</span>
+        ${s.warmup ? "" : isTime ? field(s, i, "seconds", unit === 60 ? "Minutes" : "Seconds", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Weight", "decimal"), field(s, i, "reps", "Reps", "numeric")]}
         <button class="tick" data-act="tick" data-e="${e}" data-s="${i}" aria-pressed="${s.done}" aria-label="Set ${i + 1} done">${icon("check")}</button></div>`)}</div>
     ${!editing && isTime && entry.sets.some((s) => !s.done) && html`<button class="btn work" data-act="workStart" data-e="${e}">${icon("timer")}<span>Start timer</span></button>`}
     <button class="link" data-act="addSet" data-e="${e}">Add set</button></article>`;

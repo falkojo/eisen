@@ -541,8 +541,8 @@ const actions = {
     if (set === auto.set && Date.now() - auto.at < 700) return;
     let next;
     if (set.done) model.setBlank(set, false);
-    else if (model.isPlain(entry, set)) { if (!set.warmup) model.setBlank(set, true); }
-    else {
+    else if (!set.warmup && model.isEmpty(typeOf(entry), set)) model.setBlank(set, true);
+    else if (!set.warmup) {
       const missing = model.fillSet(typeOf(entry), set, suggest(w, entry, set));
       if (missing) { toast({ weight: "Enter the weight first", reps: "Enter the reps first", seconds: "Enter a time first" }[missing]); $(`f-${e}-${s}-${missing}`).focus(); return; }
     }
@@ -551,7 +551,6 @@ const actions = {
     else { unlockAudio(); next = completeSet(w, entry, set); }
     commit(); announce(next);
   },
-  blank: ({ e }) => { const entry = current().entries[+e]; if (entry.blank) delete entry.blank; else entry.blank = true; keepScroll(commit); },
   workStart: ({ e }) => {
     const w = store.data.active, entry = w.entries[+e], s = entry.sets.findIndex((x) => !x.done);
     if (s < 0) return;
@@ -653,10 +652,13 @@ const inputs = {
     const { e, s, key } = el.dataset, entry = current().entries[+e], set = entry.sets[+s], ex = model.exerciseMap(store.data).get(entry.exerciseId);
     if (!el.value.trim() && !set.done) set[key] = null;
     else set[key] = key === "weight" ? parseNum(el.value) : Math.round(parseNum(el.value) * (key === "seconds" ? views.timeUnit(ex) : 1));
+    // Nachträglich doch noch Werte: Der Satz zählt ab jetzt voll.
+    if (set.blank && (set.reps || set.seconds)) { delete set.blank; set.weight ||= null; }
     // Wiederholungen eingetragen, Gewicht noch blass: das blasse Gewicht gilt.
     if (key === "reps" && set.reps && set.weight === null) {
       const weight = suggest(current(), entry, set)?.weight;
       if (weight != null) { set.weight = weight; $(`f-${e}-${s}-weight`).value = inputText(weight); }
+      else if (set.done) set.weight = 0;
     }
   },
   restOn: (el) => {
