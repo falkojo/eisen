@@ -5,7 +5,7 @@
 //         repsMin/repsMax sind bei Zeitübungen Sekunden, 0 heißt kein Ziel. warmup: Anzahl Aufwärmsätze.
 //         group: gleiche Kennung bei benachbarten Übungen = Supersatz.
 //         exerciseDefaults hat pro Übung dieselben Felder wie ein Planeintrag.
-// workout { id, planId|null, name, goal? (Wochenziel beim Beenden), startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group? }] }
+// workout { id, planId|null, name, goal? (Wochenziel beim Beenden), startedAt, endedAt|null (ISO), day? (nur laufend, siehe planDay), entries: [{ exerciseId, restSec, note, sets[], group? }] }
 // set     { weight (kg), reps, seconds (null: noch leer), done, warmup?, blank?, doneAt? (ms) }
 //         blank: ohne Werte abgehakt. Zählt als Satz, aber nicht für letztes Mal, Bestwerte und Kurven.
 //         Aufwärmsätze zählen in keiner Statistik.
@@ -271,6 +271,16 @@ export function setDate(w, text, now = new Date()) {
   if (!(year > 1999) || !month || !day || new Date(year, month - 1, day) > now) return false;
   const start = new Date(year, month - 1, day, old.getHours(), old.getMinutes(), old.getSeconds(), old.getMilliseconds()).getTime(), end = Math.min(start + length, now.getTime());
   w.startedAt = new Date(end - length).toISOString(); w.endedAt = new Date(end).toISOString();
+  return true;
+}
+
+/**
+ * Anderer Tag "2026-12-28" für das laufende Training. Beginn, Dauer und Pausen laufen unverändert weiter, erst beim
+ * Beenden wandert es dorthin (moveWorkout in stats.js). Liefert false und ändert nichts, wenn der Tag in der Zukunft liegt oder keiner ist.
+ */
+export function planDay(w, text, now = new Date()) {
+  if (!setDate({ startedAt: w.startedAt, endedAt: now.toISOString() }, text, now)) return false;
+  if (new Date(`${text}T12:00`).toDateString() === new Date(w.startedAt).toDateString()) delete w.day; else w.day = text;
   return true;
 }
 

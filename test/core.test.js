@@ -404,3 +404,21 @@ test("Einmalige Ergänzung: fehlende Übungen kommen ohne Werte dazu, genau einm
   const next = m.normalize(copy(d)); m.fillOnce(next);
   assert.equal(next.workouts[0].entries.length, 4);
 });
+
+test("Laufendes Training auf einen früheren Tag legen: Beginn und Dauer laufen weiter, beim Beenden wandert es", () => {
+  const d = m.emptyData(), now = new Date("2026-12-31T20:32"), w = { id: "x", startedAt: new Date("2026-12-31T18:02").toISOString(), endedAt: null, entries: [] };
+  assert.ok(!m.planDay(w, "2027-01-01", now)); assert.ok(!m.planDay(w, "", now)); assert.equal(w.day, undefined);
+  assert.ok(m.planDay(w, "2026-12-30", now)); assert.equal(s.dayOf(w), "2026-12-30"); assert.equal(w.startedAt, new Date("2026-12-31T18:02").toISOString());
+  assert.equal(m.normalize({ ...d, active: w }).active.day, "2026-12-30");
+  const { day, ...done } = m.finishWorkout(w, now); assert.ok(s.moveWorkout(d, done, day, now));
+  assert.deepEqual([done.startedAt, done.endedAt], ["2026-12-30T18:02", "2026-12-30T20:32"].map((t) => new Date(t).toISOString()));
+  assert.ok(m.planDay(w, "2026-12-31", now)); assert.ok(!("day" in w));
+});
+
+test("Einmalige Ergänzung läuft auch nach geändertem Datum nur einmal", () => {
+  const plan = m.newPlan("Full Body A", [{ exerciseId: B, sets: 1 }, { exerciseId: "klimmzug", sets: 1 }]), d = { ...m.emptyData(), plans: [plan] }, now = new Date("2026-12-31T20:32");
+  const w = { ...workout("a", "2026-12-29T18:00", { [B]: [set(90, 2)] }), planId: plan.id, name: "Full Body A", goal: 3 }; d.workouts = [w];
+  m.fillOnce(d); assert.equal(w.entries.length, 2); w.entries.pop();
+  assert.ok(s.moveWorkout(d, w, "2026-12-28", now)); m.fillOnce(d); assert.ok(s.moveWorkout(d, w, "2026-12-29", now));
+  const next = m.normalize(JSON.parse(JSON.stringify(d))); m.fillOnce(next); assert.equal(next.workouts[0].entries.length, 1);
+});

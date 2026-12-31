@@ -140,9 +140,9 @@ function entryCard(data, known, workout, entry, e, editing) {
 /** Uhrzeit zum Antippen. Das unsichtbare Feld darüber öffnet das Drehrad des Handys. */
 const timeField = (w, key) => html`<label class="time-field"><span>${timeOfDay(w[key])}</span><input type="time" data-time="${key}" data-id="${w.id}" value="${timeOfDay(w[key])}" aria-label="${key === "startedAt" ? "Start time" : "End time"}"></label>`;
 
-/** Datum eines beendeten Trainings zum Antippen, genauso gebaut. */
+/** Datum zum Antippen, genauso gebaut, aber im Aussehen des Texts ringsum. */
 export const DAY = { long: { weekday: "long", day: "numeric", month: "long", year: "numeric" }, short: { day: "numeric", month: "short" } };
-const dateField = (w, format) => html`<label class="time-field"><span>${dateText(w.startedAt, DAY[format])}</span><input type="date" data-date="${format}" data-id="${w.id}" value="${stats.dayKey(w.startedAt)}" max="${stats.dayKey(new Date())}" aria-label="Date"></label>`;
+const dateField = (w, format) => html`<label class="time-field plain"><span>${dateText(`${stats.dayOf(w)}T12:00`, DAY[format])}</span><input type="date" data-date="${format}" data-id="${w.id}" value="${stats.dayOf(w)}" max="${stats.dayKey(new Date())}" aria-label="Date"></label>`;
 
 /** Name eines Trainings. Ohne eigene Vorlage oder ohne Einträge ist er ein Feld im Look der Überschrift und gilt nur für dieses eine. */
 const workoutName = (w) => (w.planId && w.entries.length ? w.name : html`<input class="rename" data-in="workoutName" data-id="${w.id}" value="${w.name}" placeholder="Workout" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Workout name">`);
@@ -152,7 +152,7 @@ export function workout(data, w, editing) {
   const known = exerciseMap(data), sets = w.entries.flatMap((e) => e.sets), done = sets.filter((s) => s.done).length;
   return html`<header class="top live"><button class="round" data-act="go" data-to="${editing ? `verlauf-${w.id}` : "start"}" aria-label="Back">${icon("back")}</button>
       <button class="round ${w.entries.length ? "solid-ice" : ""}" data-act="${editing ? "editDone" : "finish"}" aria-label="${editing ? "Done" : "Finish workout"}">${icon("check")}</button>
-      <b>${editing ? dateField(w, "short") : dateText(w.startedAt, DAY.short)}</b>
+      <b>${dateField(w, "short")}</b>
       <div class="duo-pill">${!editing && html`<button data-act="timer" aria-label="Start timer">${icon("timer")}</button>`}<button data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button></div>
       ${!editing && html`<i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i>`}</header>
     <section class="body"><div class="name"><h1>${workoutName(w)}</h1>${!editing && html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
