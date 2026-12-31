@@ -199,6 +199,25 @@ export function replaceEntry(data, entry, exerciseId, now = new Date()) {
   };
 }
 
+/**
+ * Dasselbe in einem gespeicherten Training: Es wurde eine andere Übung gemacht, die Sätze bleiben. Werte, die zur neuen
+ * nicht passen (Sekunden, Gewicht bei Körpergewicht), fallen weg, der Satz zählt dann ohne sie.
+ */
+export function replaceSaved(data, entry, exerciseId) {
+  const known = exerciseMap(data), old = known.get(entry.exerciseId), ex = known.get(exerciseId), same = old?.type === ex?.type && !!old?.assist === !!ex?.assist;
+  const onlyReps = ex?.type === "bodyweight" && !ex.assist && unitOf(old) === "reps", { warmup, ...fresh } = replaceItem(data, entry, exerciseId);
+  const sets = entry.sets.filter((s) => !s.warmup || unitOf(ex) === "reps").map(({ sure, ...s }) => {
+    if (s.warmup || same) return s;
+    if (onlyReps && s.reps) return { ...s, weight: 0 };
+    const reps = unitOf(ex) === "reps" && s.reps;
+    setBlank(s, true);
+    // Die Wiederholungen bleiben im Feld stehen. Kommt das Gewicht dazu, zählt der Satz voll.
+    return reps ? { ...s, reps } : s;
+  });
+  if (!sets.length) { sets.push({ ...emptySet(), done: true }); setBlank(sets[0], true); }
+  return { ...fresh, sets };
+}
+
 /** Offener Satz. null heißt: noch nichts eingetragen. */
 export const emptySet = () => ({ weight: null, reps: null, seconds: null, done: false });
 /**

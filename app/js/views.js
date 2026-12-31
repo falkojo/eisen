@@ -22,14 +22,14 @@ export const restText = (sec) => (sec ? clock(sec) : "No rest");
 
 /**
  * Das eine Menü für Übungen im Training und im Plan.
- * m: { title, steps: [[key, Name, Text, darf runter, darf rauf]], rest: Sekunden | null, wheel: Drehrad offen, back: zurück zum Menü des Trainings, links: [{ at, name, on }] für die Nachbarn davor und danach, replace: lässt sich ersetzen, goal: { on, steps } | null }
+ * m: { title, steps: [[key, Name, Text, darf runter, darf rauf]], rest: Sekunden | null, wheel: Drehrad offen, back: zurück zum Menü des Trainings, links: [{ at, name, on }] für die Nachbarn davor und danach, goal: { on, steps } | null }
  */
 export const itemMenu = (m) => html`<div class="head">${m.back && html`<button class="round back" data-act="workoutMenu" aria-label="Back">${icon("back")}</button>`}<h2>${m.title}</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
   <div class="lines">${m.steps.map(stepRow)}
     ${m.rest != null && html`<div><button class="row" data-act="menuRest" aria-expanded="${!!m.wheel}"><span><b>Rest</b></span><output id="m-rest">${restText(m.rest)}</output></button>${m.wheel && wheel("item", m.rest)}</div>`}
     ${m.goal && html`<div><label class="row"><span><b>Goal</b></span><input type="checkbox" class="switch" data-in="menuGoal" ${m.goal.on ? "checked" : ""}></label>${m.goal.on && m.goal.steps.map(stepRow)}</div>`}
     ${m.links.map(({ at, name, on }) => html`<label class="row"><span><b>Superset</b><small>with ${name}</small></span><input type="checkbox" class="switch" data-in="menuLink" data-at="${at}" ${on ? "checked" : ""}></label>`)}
-    ${m.replace && html`<button class="row" data-act="menuReplace"><span><b>Replace</b></span>${icon("swap")}</button>`}
+    <button class="row" data-act="menuReplace"><span><b>Replace</b></span>${icon("swap")}</button>
     <button class="row danger" data-act="menuRemove"><span><b>Remove</b></span>${icon("trash")}</button></div>`;
 
 /** Die gemeinsame Pause eines Supersatzes, sie läuft nach jeder Runde. */
@@ -127,7 +127,7 @@ function entryCard(data, known, workout, entry, e, editing) {
   const placeholder = (s, key) => { if (s.blank) return "–"; const v = suggestion(last, entry, s)?.[key]; return v || (v === 0 && key === "weight") ? inputText(key === "seconds" ? v / unit : v) : ""; };
   const target = entry.repsMin ? `Goal ${goal(entry, ex)}` : "";
   return html`<article id="e-${e}" class="entry ${linked ? "linked" : ""} ${linkedUp ? "joined" : ""}">${linked && !linkedUp && html`<p class="super">${icon("link")}Superset</p>`}
-    <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Deleted exercise"}</h2></button></div>
+    <div class="head"><button class="title" ${editing ? html`data-act="entryMenu" data-e="${e}"` : html`data-act="go" data-to="uebung-${entry.exerciseId}"`}><h2>${ex?.name ?? "Deleted exercise"}</h2></button></div>
     ${target && html`<p class="aim">${target}</p>`}
     <div class="sets ${isTime ? "time" : ""}"><div class="labels"><span>Set</span><span>${last.length > 0 && "Last"}</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${ex?.assist ? "− kg" : type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>
       ${entry.sets.map((s, i) => html`<div class="set ${s.done ? "done" : ""} ${s.warmup ? "warm" : ""}" data-e="${e}" data-s="${i}"><i class="bin">${icon("trash")}</i><b>${s.warmup ? "W" : i + 1 - warmups}</b><span class="muted">${s.warmup ? "Warm-up" : last[i - warmups] ? setText(type, last[i - warmups]) : ""}</span>
@@ -206,7 +206,7 @@ export function history(data, w, back) {
   return html`${top(workoutName(w), back)}
     <section class="body"><p class="lead">${dateField(w, "long")}</p>
       <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div>${figures.map(([name, value, unit]) => html`<div><dt>${name}</dt><dd>${fmt(value, 0)}${unit && html` <small>${unit}</small>`}</dd></div>`)}</dl>
-      ${w.entries.length > 0 && html`<h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${setsText(known.get(e.exerciseId)?.type, workSets(e)) || "Warm-up only"}</small></span></button>`)}</div>`}
+      ${w.entries.length > 0 && html`<h2>Exercises</h2><div class="lines">${w.entries.map((e, i) => html`<button class="row" data-act="editEntry" data-id="${w.id}" data-e="${i}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${setsText(known.get(e.exerciseId)?.type, workSets(e)) || "Warm-up only"}</small></span></button>`)}</div>`}
       <button class="btn wide" data-act="go" data-to="bearbeiten-${w.id}">Edit</button>
       <button class="link quiet center" data-act="deleteWorkout" data-id="${w.id}">Delete workout</button></section>`;
 }

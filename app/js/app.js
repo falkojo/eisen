@@ -14,7 +14,7 @@ import { initWheel, placeWheels } from "./wheel.js";
 const $ = (id) => document.getElementById(id);
 const filter = { q: "", muscle: "" }, statState = { kind: "week", offset: 0, metric: null }, days = { open: {}, all: false };
 const DEMO = document.documentElement.dataset.demo !== undefined;
-let calendarBack = 0, picker = null, metric = null, freshId = null, fresh = false, route = {}, trail = [];
+let calendarBack = 0, picker = null, metric = null, freshId = null, fresh = false, jump = null, route = {}, trail = [];
 
 /* ---------- Navigation ---------- */
 
@@ -99,6 +99,8 @@ function navigate() {
   if (route.id !== freshId) freshId = null;
   render();
   scrollTo(0, 0);
+  if (route.page === "bearbeiten" && jump !== null) $(`e-${jump}`)?.scrollIntoView();
+  jump = null;
   wakeLock();
 }
 
@@ -325,12 +327,12 @@ function itemMenu() {
   const { where, item } = menu, known = model.exerciseMap(store.data), ex = known.get(item.exerciseId), name = (x) => known.get(x.exerciseId)?.name ?? "Exercise";
   let steps;
   if (where === "entry") {
-    const work = model.workSets(item), warm = item.sets.length - work.length;
-    steps = [["sets", "Sets", work.length, work.length > 1 && !work.at(-1).done, work.length < 20],
-      ex?.type !== "time" && ["warmup", "Warm-up sets", warm, warm > 0 && !item.sets[warm - 1].done, warm < 5]].filter(Boolean);
+    const work = model.workSets(item), warm = item.sets.length - work.length, saved = route.page === "bearbeiten";
+    steps = [["sets", "Sets", work.length, work.length > 1 && (saved || !work.at(-1).done), work.length < 20],
+      ex?.type !== "time" && ["warmup", "Warm-up sets", warm, warm > 0 && (saved || !item.sets[warm - 1].done), warm < 5]].filter(Boolean);
   } else steps = [["sets", "Sets", item.sets, item.sets > 1, item.sets < 20], ex?.type !== "time" && ["warmup", "Warm-up sets", item.warmup, item.warmup > 0, item.warmup < 5]].filter(Boolean);
   const list = menuList(), i = list.indexOf(item);
-  return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" || item.group ? null : item.restSec, wheel: menu.wheel, replace: route.page !== "bearbeiten", goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
+  return views.itemMenu({ title: name(item), steps, back: where === "entry", rest: route.page === "bearbeiten" || item.group ? null : item.restSec, wheel: menu.wheel, goal: where === "plan" ? { on: item.repsMin > 0, steps: views.goalSteps(item, ex) } : null,
     links: [i - 1, i].filter((at) => list[at] && list[at + 1]).map((at) => ({ at, name: name(list[at === i ? i + 1 : at]), on: model.isLinked(list, at) })) });
 }
 /** Verwirft das laufende Training aus der Leiste unten, "Undo" holt es zurück. */
@@ -386,10 +388,10 @@ function removeSet(row) {
   redraw();
   toast("Set removed", { label: "Undo", run: () => { sets.splice(s, 0, set); redraw(); } });
 }
-/** Tauscht die Übung an ihrem Platz. Im Training behält die alte ihre erledigten Sätze, sie steht dann davor. */
+/** Tauscht die Übung an ihrem Platz. Im laufenden Training behält die alte ihre erledigten Sätze, sie steht dann davor. */
 function replaceExercise(item, id) {
   const list = menuList(), w = route.page === "plan" ? null : current();
-  const { fresh, kept } = w ? model.replaceEntry(store.data, item, id, new Date(w.startedAt)) : { fresh: model.replaceItem(store.data, item, id), kept: null };
+  const { fresh, kept } = w?.endedAt ? { fresh: model.replaceSaved(store.data, item, id), kept: null } : w ? model.replaceEntry(store.data, item, id, new Date(w.startedAt)) : { fresh: model.replaceItem(store.data, item, id), kept: null };
   const redraw = () => { if (w) delete w.work; keepScroll(commit); if ($("sheet").open && menu?.where === "workout") drawMenu(); };
   list[list.indexOf(item)] = fresh;
   // Vor den ganzen Supersatz, damit er zusammenbleibt.
@@ -405,21 +407,28 @@ function replaceExercise(item, id) {
     model.tidyGroups(list); redraw();
   } });
 }
+/** Schritt im Menü einer Übung. Liefert, was nach dem Zeichnen kommt, etwa "Undo", sonst null. */
 function stepMenu(key, d) {
   const { where, item } = menu, step = views.stepOf(key, model.exerciseMap(store.data).get(item.exerciseId));
   if (where === "entry") {
-    delete current().work;
-    if (key === "sets") { if (d > 0) item.sets.push(model.emptySet()); else item.sets.pop(); }
+    const w = current();
+    delete w.work;
+    // Im gespeicherten Training sind alle Sätze erledigt, deshalb lässt sich auch ein ausgefüllter zurückholen.
+    if (w.endedAt && d < 0) {
+      const { sets } = item, at = key === "sets" ? sets.length - 1 : sets.filter((x) => x.warmup).length - 1, [set] = sets.splice(at, 1);
+      return () => toast("Set removed", { label: "Undo", run: () => { sets.splice(at, 0, set); keepScroll(commit); if ($("sheet").open && menu) drawMenu(); } });
+    } else if (key === "sets") { if (d > 0) item.sets.push(model.emptySet()); else item.sets.pop(); }
     else {
       const n = item.sets.filter((x) => x.warmup).length;
       if (d > 0) item.sets.splice(n, 0, model.warmupSet());
       else item.sets.splice(n - 1, 1);
     }
-    return;
+    return null;
   }
   // Auf volle Schritte, damit aus 32 Sekunden 35 oder 30 werden.
   item[key] = Math.max(key === "warmup" ? 0 : step, d > 0 ? (Math.floor(item[key] / step) + 1) * step : (Math.ceil(item[key] / step) - 1) * step);
   if (item.repsMax < item.repsMin) item[key === "repsMin" ? "repsMax" : "repsMin"] = item[key];
+  return null;
 }
 
 /**
@@ -557,8 +566,9 @@ const actions = {
   workCancel: () => { delete store.data.active.work; store.flush(); tick(); },
   addSet: ({ e }) => { current().entries[+e].sets.push(model.emptySet()); commit(); },
   supersetMenu: ({ i }) => openMenu({ where: route.page === "plan" ? "plan" : "entry", item: menuList()[+i], shared: true }),
+  editEntry: ({ id, e }) => { jump = +e; go(`bearbeiten-${id}`); },
   entryMenu: ({ e }) => openMenu({ where: "entry", item: current().entries[+e] }),
-  menuStep: ({ key, d }) => { stepMenu(key, +d); keepScroll(commit); drawMenu(); },
+  menuStep: ({ key, d }) => { const after = stepMenu(key, +d); keepScroll(commit); drawMenu(); after?.(); },
   workoutMenu: () => openMenu({ where: "workout" }),
   menuRest: () => { menu.wheel = !menu.wheel; drawMenu(); },
   menuReplace: () => {

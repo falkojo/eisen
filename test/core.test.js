@@ -422,3 +422,13 @@ test("Einmalige Ergänzung läuft auch nach geändertem Datum nur einmal", () =>
   assert.ok(s.moveWorkout(d, w, "2026-12-28", now)); m.fillOnce(d); assert.ok(s.moveWorkout(d, w, "2026-12-29", now));
   const next = m.normalize(JSON.parse(JSON.stringify(d))); m.fillOnce(next); assert.equal(next.workouts[0].entries.length, 1);
 });
+
+test("Übung in einem gespeicherten Training ersetzen: Sätze bleiben, nur unpassende Werte gehen", () => {
+  const d = m.emptyData(), warm = { ...m.warmupSet(), done: true }, entry = { exerciseId: B, restSec: 90, note: "", repsMin: 6, repsMax: 8, group: "g", sets: [warm, { ...set(80, 8), sure: 80 }, { ...set(0, 0), blank: true }] }, was = JSON.stringify(entry);
+  const same = m.replaceSaved(d, entry, "schraegbank-kh"); assert.deepEqual(same, { ...entry, exerciseId: "schraegbank-kh", sets: [warm, set(80, 8), entry.sets[2]] });
+  const body = m.replaceSaved(d, entry, "klimmzug"); assert.deepEqual(body.sets.map((x) => [x.weight, x.reps, !!x.blank, x.done]), [[0, 0, false, true], [0, 8, false, true], [0, 0, true, true]]);
+  assert.deepEqual(m.replaceSaved(d, entry, "klimmzug-maschine").sets[1], { ...set(0, 8), blank: true });
+  const time = m.replaceSaved(d, entry, "plank"); assert.deepEqual([time.repsMin, time.sets.length, time.sets.every((x) => x.done && x.blank)], [0, 2, true]);
+  assert.equal(m.replaceSaved(d, { ...entry, sets: [warm] }, "plank").sets.length, 1);
+  assert.equal(JSON.stringify(entry), was);
+});
