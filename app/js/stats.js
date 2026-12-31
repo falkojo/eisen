@@ -27,6 +27,9 @@ export const volume = (sets) => sets.reduce((sum, s) => sum + (s.weight || 0) * 
 /** Bewegtes Gewicht eines Trainings in kg. Bei unterstützten Übungen ist die Zahl eine Hilfe und zählt nicht. */
 export const lifted = (known, w) => volume(w.entries.filter((e) => !known.get(e.exerciseId)?.assist).flatMap(workSets));
 
+/** Alle erledigten Arbeitssätze einer Übung, auch die ohne Werte. */
+const trained = (w, id) => w.entries.filter((e) => e.exerciseId === id).flatMap((e) => workSets(e).filter((s) => s.done));
+
 const max = (values) => values.reduce((m, v) => (v != null && (m == null || v > m) ? v : m), null);
 
 /** Ein Punkt pro Training, ältestes zuerst: Verlauf einer Übung. */
@@ -108,7 +111,7 @@ export function overall(data, now = new Date()) {
   return {
     ...sum, since: all[0]?.startedAt, perWeek: sum.count / weeksIn(data, range, now), streak,
     day: favourite(all.map((w) => new Date(w.startedAt).getDay())),
-    exerciseId: favourite(all.flatMap((w) => [...new Set(w.entries.map((e) => e.exerciseId))].filter((id) => doneSets(w, id).length))),
+    exerciseId: favourite(all.flatMap((w) => [...new Set(w.entries.map((e) => e.exerciseId))].filter((id) => trained(w, id).length))),
   };
 }
 
@@ -141,7 +144,7 @@ export function summary(data, [from, to]) {
     result.count++;
     result.minutes += (Date.parse(w.endedAt) - start) / 60000;
     for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
-      const sets = doneSets(w, id), exercise = known.get(id);
+      const sets = trained(w, id), exercise = known.get(id);
       if (!sets.length) continue;
       if (!exercise?.assist) result.volume += volume(sets);
       if (exercise?.muscle === "cardio") continue;
@@ -173,7 +176,7 @@ export function trends(data) {
     const best = new Map();
     for (const e of w.entries) {
       const { type, assist } = exercises.get(e.exerciseId) ?? {}, better = assist ? Math.min : Math.max, key = type === "time" ? "seconds" : type === "bodyweight" ? "reps" : "weight";
-      for (const x of e.sets) if (x.done && !x.warmup) best.set(e.exerciseId, better(best.get(e.exerciseId) ?? x[key], x[key]));
+      for (const x of e.sets) if (x.done && !x.warmup && !x.blank) best.set(e.exerciseId, better(best.get(e.exerciseId) ?? x[key], x[key]));
     }
     for (const [id, value] of best) { if (!result.has(id)) result.set(id, []); result.get(id).push(value); }
   }

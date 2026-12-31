@@ -342,3 +342,20 @@ test("Unglaubwürdige Gewichte werden erkannt, bestätigte und normale nicht", (
   assert.deepEqual(odd(m.emptyData(), 6250), { best: 0 });
   assert.equal(odd(m.emptyData(), 200), null);
 });
+
+test("Sätze ohne Werte abhaken: zählen als Training, ändern aber keine Bestwerte", () => {
+  const d = data(), all = [new Date(0), new Date(8e15)], keep = () => [m.lastSets(d, B), s.records(d, B), s.exerciseHistory(d, B), s.trends(d).get(B)];
+  const last = keep(), before = s.summary(d, all), w = m.startWorkout(d, m.newPlan("Push", [{ exerciseId: B, sets: 2 }]), new Date("2026-12-26T18:00"));
+  const [entry] = w.entries, [a, b] = entry.sets;
+  entry.blank = true;
+  assert.ok(m.isPlain(entry, a));
+  m.setBlank(a, true); a.done = true; m.setBlank(b, true); b.done = true;
+  d.workouts.push(m.finishWorkout(w, new Date("2026-12-26T19:00")));
+  Object.assign(d, m.normalize(JSON.parse(JSON.stringify(d))));
+  assert.deepEqual(keep(), last);
+  const after = s.summary(d, all);
+  assert.deepEqual([after.count, after.sets, after.volume], [before.count + 1, before.sets + 2, before.volume]);
+  assert.equal(m.suggestion([], entry, m.emptySet()), undefined);
+  a.done = false; m.setBlank(a, false);
+  assert.deepEqual(a, m.emptySet());
+});
