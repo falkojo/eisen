@@ -300,3 +300,29 @@ export function keepOpenSets(data, w) {
   }
   w.entries = tidyGroups(w.entries.filter((e) => e.sets.length));
 }
+
+/**
+ * Ergänzt ein gespeichertes Training um die Übungen seiner Vorlage, die fehlen, in deren Reihenfolge. Vorhandenes bleibt,
+ * wie es ist. Neue Sätze sind abgehakt, aber ohne Werte.
+ */
+export function fillFromPlan(data, w, plan) {
+  const rest = [...w.entries], start = new Date(w.startedAt);
+  const entries = plan.items.map((item) => {
+    const at = rest.findIndex((e) => e.exerciseId === item.exerciseId);
+    if (at >= 0) return rest.splice(at, 1)[0];
+    const entry = newEntry(data, item, start);
+    for (const set of entry.sets) { if (!set.warmup) setBlank(set, true); set.done = true; }
+    return entry;
+  });
+  w.entries = tidyGroups([...entries, ...rest]);
+}
+
+/** Einmalige Ergänzung vom 31.12.2026, auf Wunsch: das Training "Full Body A" vom 29.12. Danach nie wieder. */
+export function fillOnce(data) {
+  if (data.settings.filledOnce) return;
+  data.settings.filledOnce = true;
+  const named = (x) => x?.name.trim().toLowerCase() === "full body a", planOf = (w) => data.plans.find((p) => p.id === w.planId) ?? data.plans.find(named);
+  const w = data.workouts.findLast((x) => new Date(x.startedAt).toDateString() === new Date(2026, 11, 29).toDateString() && (named(x) || named(planOf(x))));
+  const plan = w && planOf(w);
+  if (plan) fillFromPlan(data, w, plan);
+}

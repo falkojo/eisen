@@ -384,3 +384,23 @@ test("Gespeichertes Training bearbeiten: Offenes bleibt drin, nur leere Übungen
   assert.deepEqual(s.records(d, B), before);
   assert.deepEqual(m.normalize(JSON.parse(JSON.stringify(d))).workouts.find((x) => x.id === "b"), w);
 });
+
+test("Einmalige Ergänzung: fehlende Übungen kommen ohne Werte dazu, genau einmal", () => {
+  const items = [{ exerciseId: B, sets: 4, warmup: 2 }, { exerciseId: "butterfly", sets: 2, warmup: 1 }, { exerciseId: "klimmzug", sets: 3 }, { exerciseId: "beinstrecker", sets: 3, group: "g" }, { exerciseId: "beinbeuger-liegend", sets: 3, group: "g" }];
+  const plan = m.newPlan("Full Body A", items), d = { ...m.emptyData(), plans: [plan] };
+  const old = { ...workout("alt", "2026-12-29T18:00", { klimmzug: [set(0, 8)], [B]: [set(90, 2), set(80, 6)] }), planId: plan.id, name: "Workout" };
+  const other = { ...workout("neu", "2026-12-30T18:00", { [B]: [set(80, 5)] }), planId: plan.id, name: "Full Body A" };
+  d.workouts = [old, other]; d.active = m.startWorkout(d, plan, new Date("2026-12-31T18:00"));
+  const copy = (x) => JSON.parse(JSON.stringify(x)), was = copy(d), last = m.lastSets(d, B);
+  m.fillOnce(d);
+  assert.deepEqual(old.entries.map((e) => e.exerciseId), items.map((i) => i.exerciseId));
+  assert.deepEqual(old.entries[0].sets, was.workouts[0].entries[1].sets);
+  assert.deepEqual(old.entries[2].sets, was.workouts[0].entries[0].sets);
+  assert.deepEqual(old.entries[1].sets.map((x) => [!!x.warmup, !!x.blank, x.done, x.weight, x.reps]), [[true, false, true, 0, 0], [false, true, true, 0, 0], [false, true, true, 0, 0]]);
+  assert.ok(m.isLinked(old.entries, 3));
+  assert.deepEqual(copy([d.plans, d.workouts[1], d.active]), [was.plans, was.workouts[1], was.active]);
+  assert.deepEqual(m.lastSets(d, B), last);
+  old.entries.splice(1, 1); m.keepOpenSets(d, old);
+  const next = m.normalize(copy(d)); m.fillOnce(next);
+  assert.equal(next.workouts[0].entries.length, 4);
+});
