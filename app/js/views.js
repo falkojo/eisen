@@ -1,7 +1,7 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
 import { flames } from "./flame.js";
-import { allExercises, currentEntry, exerciseMap, isLinked, isManual, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
+import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restOf, suggestion, timerSec, workSets } from "./model.js";
 import * as stats from "./stats.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
@@ -235,12 +235,12 @@ export function workoutMenu(data, w, live) {
     ${live && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}`;
 }
 
-/** Das Drehrad hinter der Leiste unten: für die Pause der Übung, die gerade dran ist, oder nur für den von Hand gestarteten Timer. */
+/** Das Drehrad hinter der Leiste unten: für die Pause der Übung, die gerade dran ist. Hat sie keine, nur für den von Hand gestarteten Timer. */
 export function restSheet(data, w) {
-  const manual = isManual(w.rest), now = !manual && currentEntry(w);
+  const entry = currentEntry(w), now = restOf(w.entries, entry) > 0 && entry;
   return html`<div class="head"><div><h2>Rest</h2>${now && html`<p class="muted">${exerciseName(exerciseMap(data), now.exerciseId)}</p>`}</div><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
     <label class="row"><span><b>Timer starts automatically</b><small>For this workout</small></span><input type="checkbox" class="switch" data-in="restOn" ${w.restOff ? "" : "checked"}></label>
-    ${manual ? wheel("timer", w.rest.sec) : !w.restOff && wheel("now", restNow(w))}`;
+    ${(w.rest || !w.restOff) && wheel(now ? "now" : "timer", timerSec(data, w))}`;
 }
 
 export function plan(data, p, back) {

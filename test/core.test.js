@@ -185,8 +185,6 @@ test("Timer von Hand: läuft auch ohne festgelegte Pause und unabhängig von ihr
   w.entries = [{ exerciseId: B, restSec: 0, sets: [set(1, 1, false)] }]; assert.equal(sec(), 75);
   w.entries[0].restSec = 90; assert.equal(sec(), 90);
   w.restOff = true; assert.deepEqual([sec(), m.restNow(w)], [90, 0]);
-  w.rest = { sec: 45, total: 75 }; assert.equal(sec(), 45);
-  assert.deepEqual([m.isManual(w.rest), m.isManual({ total: 90 }), m.isManual(undefined)], [true, false, false]);
 });
 
 test("Daten der ersten Version laden ohne Verlust", () => {
