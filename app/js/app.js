@@ -370,6 +370,16 @@ function removeItem(i) {
     list.splice(i, 0, item); model.tidyGroups(list); redraw();
   } });
 }
+/** Nimmt einen einzelnen Satz heraus, "Undo" setzt ihn zurück. Eine laufende Pause läuft weiter. */
+function removeSet(row) {
+  const w = current(), e = +row.dataset.e, s = +row.dataset.s, { sets } = w.entries[e], field = document.activeElement;
+  // Ein halb getippter Satz soll beim Entfernen nicht noch abgehakt werden, einer in einer anderen Zeile schon.
+  if (row.contains(field)) { delete field.dataset.typed; delete row.dataset.reps; }
+  if (field?.matches(".set input")) field.blur();
+  const [set] = sets.splice(s, 1), redraw = () => { if (w.work?.e === e) delete w.work; keepScroll(commit); };
+  redraw();
+  toast("Set removed", { label: "Undo", run: () => { sets.splice(s, 0, set); redraw(); } });
+}
 /** Tauscht die Übung an ihrem Platz. Im Training behält die alte ihre erledigten Sätze, sie steht dann davor. */
 function replaceExercise(item, id) {
   const list = menuList(), w = route.page === "plan" ? null : current();
@@ -631,7 +641,7 @@ initSort((order) => {
 });
 
 initSheetSwipe($("sheet"), closeSheet);
-initSwipe((item) => (item.id === "resume" ? dropActive() : item.id === "rest-box" ? stopRest() : item.dataset.workout ? dropWorkout(item.dataset.workout) : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
+initSwipe((item) => (item.classList.contains("set") ? removeSet(item) : item.id === "resume" ? dropActive() : item.id === "rest-box" ? stopRest() : item.dataset.workout ? dropWorkout(item.dataset.workout) : item.dataset.id ? dropPlan(item.dataset.id) : removeItem(+item.dataset.i)));
 
 /* ---------- Eingaben (data-in) ---------- */
 
