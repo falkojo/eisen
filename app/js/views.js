@@ -131,7 +131,7 @@ function entryCard(data, known, workout, entry, e, editing) {
   return html`<article id="e-${e}" class="entry ${linked ? "linked" : ""} ${linkedUp ? "joined" : ""}">${linked && !linkedUp && html`<p class="super">${icon("link")}Superset</p>`}
     <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Deleted exercise"}</h2></button></div>
     ${target && html`<p class="aim">${target}</p>`}
-    <div class="sets ${isTime ? "time" : ""}"><div class="labels"><span>Set</span><span>${last.length > 0 && "Last"}</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>
+    <div class="sets ${isTime ? "time" : ""}"><div class="labels"><span>Set</span><span>${last.length > 0 && "Last"}</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${ex?.assist ? "− kg" : type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>
       ${entry.sets.map((s, i) => html`<div class="set ${s.done ? "done" : ""} ${s.warmup ? "warm" : ""}"><b>${s.warmup ? "W" : i + 1 - warmups}</b><span class="muted">${s.warmup ? "Warm-up" : last[i - warmups] ? setText(type, last[i - warmups]) : ""}</span>
         ${s.warmup ? "" : isTime ? field(s, i, "seconds", unit === 60 ? "Minutes" : "Seconds", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Weight", "decimal"), field(s, i, "reps", "Reps", "numeric")]}
         <button class="tick" data-act="tick" data-e="${e}" data-s="${i}" aria-pressed="${s.done}" aria-label="Set ${i + 1} done">${icon("check")}</button></div>`)}</div>
@@ -168,7 +168,7 @@ const RECORD = { topWeight: "Heaviest weight", topReps: "Most reps", topSeconds:
 /** Werte für den Verlauf einer Übung, nur solche mit Daten: { topWeight: "Weight", ... } */
 export function chartMetrics(data, ex) {
   const records = stats.records(data, ex.id);
-  return Object.fromEntries(Object.entries(metricNames(ex.type)).filter(([k]) => records[k]));
+  return Object.fromEntries(Object.entries(metricNames(ex)).filter(([k]) => records[k]));
 }
 export const metricText = (metric, v) => (metric === "topReps" ? `${fmt(v)} reps` : metric === "topSeconds" ? timeText(v) : `${fmt(v, metric === "e1rm" ? 1 : 2)} kg`);
 const metricsFor = (type) => (type === "time" ? ["topSeconds"] : type === "bodyweight" ? ["topReps"] : ["topWeight"]);
@@ -186,7 +186,7 @@ const celebration = (number, week) => html`<div class="party"><div class="back">
 
 /** Direkt nach dem Beenden: das Wichtigste auf einen Blick. Die Flamme füllt sich mit jedem Training bis zum Wochenziel. */
 export function finishedSummary(data, w, party) {
-  const done = stats.finished(data), number = done.indexOf(w) + 1, moved = stats.volume(w.entries.flatMap(workSets)), { number: week, count, goal, reached } = stats.weekLevel(data, new Date(w.startedAt));
+  const done = stats.finished(data), number = done.indexOf(w) + 1, moved = stats.lifted(exerciseMap(data), w), { number: week, count, goal, reached } = stats.weekLevel(data, new Date(w.startedAt));
   return html`<section class="body first finished" data-from="${(count - 1) / goal}" data-to="${count / goal}">
       ${flames(count / goal)}
       <h1>${reached ? "Weekly goal reached" : `${count} of ${goal} this week`}</h1><p>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}</p>
@@ -198,7 +198,7 @@ export function finishedSummary(data, w, party) {
 export function history(data, w, back) {
   const known = exerciseMap(data), sets = w.entries.flatMap(workSets);
   // Die zweite Reihe hat drei Plätze. Ohne Gewicht oder Wiederholungen rückt die Zahl der Übungen nach.
-  const figures = sets.length ? [["Sets", sets.length], ["Reps", sets.reduce((sum, s) => sum + (s.reps || 0), 0)], ["Lifted", stats.volume(sets), "kg"], ["Exercises", w.entries.length]].filter(([, value]) => value > 0).slice(0, 3) : [];
+  const figures = sets.length ? [["Sets", sets.length], ["Reps", sets.reduce((sum, s) => sum + (s.reps || 0), 0)], ["Lifted", stats.lifted(known, w), "kg"], ["Exercises", w.entries.length]].filter(([, value]) => value > 0).slice(0, 3) : [];
   return html`${top(workoutName(w), back)}
     <section class="body"><p class="lead">${dateField(w, "long")}</p>
       <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div>${figures.map(([name, value, unit]) => html`<div><dt>${name}</dt><dd>${fmt(value, 0)}${unit && html` <small>${unit}</small>`}</dd></div>`)}</dl>
@@ -278,14 +278,14 @@ export const exercises = (data, filter) => html`<section class="body first">${ar
   <input type="search" id="q" data-in="search" placeholder="Search exercise or equipment" aria-label="Search exercises" value="${filter.q}" autocomplete="off">
   ${chips(filter.muscle, "filter")}<div id="results">${exerciseRows(data, filter, exerciseRow)}</div></section>`;
 
-const metricNames = (type) =>
-  type === "time" ? { topSeconds: "Time" } : type === "bodyweight" ? { topReps: "Reps", topWeight: "Added weight" } : { topWeight: "Weight", e1rm: "Max strength" };
+const metricNames = ({ type, assist }) =>
+  assist ? { topWeight: "Assistance" } : type === "time" ? { topSeconds: "Time" } : type === "bodyweight" ? { topReps: "Reps", topWeight: "Added weight" } : { topWeight: "Weight", e1rm: "Max strength" };
 
 export function exercise(data, ex, metric, back) {
   const past = stats.exerciseHistory(data, ex.id), records = stats.records(data, ex.id), options = chartMetrics(data, ex);
   return html`${top(ex.name, back, ex.custom ? html`<button class="round" data-act="editExercise" data-id="${ex.id}" aria-label="Edit exercise">${icon("edit")}</button>` : "")}
     <section class="body"><p class="lead">${MUSCLES[ex.muscle]}${ex.secondary.length ? `, also ${ex.secondary.map((m) => MUSCLES[m]).join(" and ")}` : ""}</p>
-      ${past.length ? html`<dl class="figures">${metricsFor(ex.type).filter((m) => records[m]).map((m) => html`<div><dt>${RECORD[m]}</dt><dd>${metricText(m, records[m].value)}</dd><small>${dateText(records[m].date, { day: "numeric", month: "short", year: "numeric" })}</small></div>`)}</dl>
+      ${past.length ? html`<dl class="figures">${metricsFor(ex.type).filter((m) => records[m]).map((m) => html`<div><dt>${ex.assist ? "Least assistance" : RECORD[m]}</dt><dd>${metricText(m, records[m].value)}</dd><small>${dateText(records[m].date, { day: "numeric", month: "short", year: "numeric" })}</small></div>`)}</dl>
         <h2>History</h2>
         ${Object.keys(options).length > 1 && html`<div class="segments">${Object.entries(options).map(([k, name]) => html`<button data-act="metric" data-m="${k}" aria-pressed="${k === metric}">${name}</button>`)}</div>`}
         <div class="chart" id="chart"></div>`
@@ -296,9 +296,8 @@ export function exercise(data, ex, metric, back) {
 /* ---------- Statistik ---------- */
 
 const PERIODS = { week: "Week", month: "Month", year: "Year", all: "All" };
-const short = (n) => fmt(n, n < 100 ? 1 : 0);
 const FIGURES = {
-  count: ["Workouts", (s) => fmt(s.count)], minutes: ["Hours", (s) => short(s.minutes / 60)], volume: ["Lifted", (s) => `${fmt(s.volume, 0)} kg`],
+  count: ["Workouts", (s) => fmt(s.count)], minutes: ["Hours", (s) => hours(s.minutes)], volume: ["Lifted", (s) => `${fmt(s.volume, 0)} kg`],
 };
 const periodName = (kind, [from], offset) => {
   if (kind === "year") return String(from.getFullYear());

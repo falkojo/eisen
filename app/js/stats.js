@@ -1,5 +1,5 @@
 import { MUSCLES } from "./exercises.js";
-import { doneSets, exerciseMap, setDate } from "./model.js";
+import { doneSets, exerciseMap, setDate, workSets } from "./model.js";
 
 export const finished = (data) =>
   data.workouts.filter((w) => w.endedAt).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
@@ -24,29 +24,35 @@ export function oneRepMax(weight, reps) {
 
 export const volume = (sets) => sets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
 
+/** Bewegtes Gewicht eines Trainings in kg. Bei unterstützten Übungen ist die Zahl eine Hilfe und zählt nicht. */
+export const lifted = (known, w) => volume(w.entries.filter((e) => !known.get(e.exerciseId)?.assist).flatMap(workSets));
+
 const max = (values) => values.reduce((m, v) => (v != null && (m == null || v > m) ? v : m), null);
 
 /** Ein Punkt pro Training, ältestes zuerst: Verlauf einer Übung. */
-export const exerciseHistory = (data, exerciseId) =>
-  finished(data).flatMap((w) => {
+export const exerciseHistory = (data, exerciseId) => {
+  const assist = exerciseMap(data).get(exerciseId)?.assist;
+  return finished(data).flatMap((w) => {
     const sets = doneSets(w, exerciseId);
     if (!sets.length) return [];
     return [{
       workoutId: w.id, date: w.startedAt, sets,
-      topWeight: max(sets.map((s) => s.weight)), topReps: max(sets.map((s) => s.reps)),
+      topWeight: assist ? Math.min(...sets.map((s) => s.weight)) : max(sets.map((s) => s.weight)), topReps: max(sets.map((s) => s.reps)),
       topSeconds: max(sets.map((s) => s.seconds)),
-      e1rm: max(sets.map((s) => oneRepMax(s.weight, s.reps))), volume: volume(sets),
+      e1rm: assist ? null : max(sets.map((s) => oneRepMax(s.weight, s.reps))), volume: assist ? 0 : volume(sets),
     }];
   });
+};
 
 const METRICS = ["topWeight", "topReps", "topSeconds", "e1rm", "volume"];
 
 /** Bestwerte einer Übung: { topWeight: { value, date }, ... }. Bei Gleichstand gilt das frühere Datum. */
 export function records(data, exerciseId) {
-  const result = {};
+  const result = {}, assist = exerciseMap(data).get(exerciseId)?.assist;
+  const better = (m, value) => (assist && m === "topWeight" ? value < (result[m]?.value ?? Infinity) : value > (result[m]?.value ?? 0));
   for (const point of exerciseHistory(data, exerciseId))
     for (const m of METRICS)
-      if (point[m] > (result[m]?.value ?? 0)) result[m] = { value: point[m], date: point.date };
+      if (better(m, point[m])) result[m] = { value: point[m], date: point.date };
   return result;
 }
 
@@ -137,7 +143,7 @@ export function summary(data, [from, to]) {
     for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
       const sets = doneSets(w, id), exercise = known.get(id);
       if (!sets.length) continue;
-      result.volume += volume(sets);
+      if (!exercise?.assist) result.volume += volume(sets);
       if (exercise?.muscle === "cardio") continue;
       result.sets += sets.length;
       if (!exercise) continue;
@@ -166,8 +172,8 @@ export function trends(data) {
   for (const w of finished(data)) {
     const best = new Map();
     for (const e of w.entries) {
-      const type = exercises.get(e.exerciseId)?.type, key = type === "time" ? "seconds" : type === "bodyweight" ? "reps" : "weight";
-      for (const x of e.sets) if (x.done && !x.warmup) best.set(e.exerciseId, Math.max(best.get(e.exerciseId) ?? 0, x[key]));
+      const { type, assist } = exercises.get(e.exerciseId) ?? {}, better = assist ? Math.min : Math.max, key = type === "time" ? "seconds" : type === "bodyweight" ? "reps" : "weight";
+      for (const x of e.sets) if (x.done && !x.warmup) best.set(e.exerciseId, better(best.get(e.exerciseId) ?? x[key], x[key]));
     }
     for (const [id, value] of best) { if (!result.has(id)) result.set(id, []); result.get(id).push(value); }
   }

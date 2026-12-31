@@ -7,7 +7,7 @@ import { dayKey, exerciseHistory, moveWorkout, setWeekGoal } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSheetSwipe, initSwipe } from "./swipe.js";
-import { ask, clock, closeSheet, dateText, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, minutes, parseNum, timeOfDay, toast } from "./ui.js";
+import { ask, clock, closeSheet, dateText, fmt, freeToast, hideToast, html, icon, lineChart, openSheet, inputText, minutes, parseNum, timeOfDay, toast } from "./ui.js";
 import * as views from "./views.js";
 import { initWheel, placeWheels } from "./wheel.js";
 
@@ -83,7 +83,8 @@ function animateFlames() {
 
 function drawChart() {
   const per = metric === "topSeconds" ? views.timeUnit(model.exerciseMap(store.data).get(route.id)) : 1;
-  const points = exerciseHistory(store.data, route.id).filter((p) => p[metric] > 0).map((p) => ({ date: p.date, value: p[metric] / per }));
+  const { assist } = model.exerciseMap(store.data).get(route.id);
+  const points = exerciseHistory(store.data, route.id).filter((p) => p[metric] > 0 || (assist && p[metric] === 0)).map((p) => ({ date: p.date, value: p[metric] / per }));
   if (points.length) lineChart($("chart"), points, (v) => views.metricText(metric, v * per));
   else $("chart").innerHTML = html`<p class="empty">No data yet.</p>`;
 }
@@ -232,6 +233,23 @@ function finishTypedSet(el, to) {
   entry.sets.forEach((x, i) => { for (const k of ["weight", "reps"]) { const field = $(`f-${e}-${i}-${k}`); if (field && !x.done) field.placeholder = suggest(active, entry, x)?.[k] ?? ""; } });
   unlockAudio(); store.flush(); tick(); announce(next);
 }
+
+/** Fragt bei Gewichten nach, die nach einem Tippfehler aussehen. false: Der Satz ist wieder offen und wartet auf das richtige. */
+async function checkWeights(w) {
+  for (const [e, entry] of w.entries.entries()) for (const [s, set] of entry.sets.entries()) {
+    const odd = model.oddWeight(store.data, w, entry, set);
+    if (!odd) continue;
+    const text = odd.best ? `Your heaviest ${exerciseName(entry)} so far is ${fmt(odd.best)} kg.` : `That is a lot for ${exerciseName(entry)}.`;
+    if (await ask(`${fmt(set.weight)} kg?`, text, "Keep", false, "Change")) { set.sure = set.weight; store.flush(); continue; }
+    if (set.done) delete w.rest;
+    set.weight = null; set.done = false;
+    keepScroll(commit); $(`f-${e}-${s}-weight`)?.focus();
+    return false;
+  }
+  return true;
+}
+/** Etwas später, damit der Tipp, der das Feld verlassen hat, nicht schon die Rückfrage trifft. */
+const checkSoon = () => setTimeout(() => { const w = current(); if (w && ["training", "bearbeiten"].includes(route.page) && !$("sheet").open) checkWeights(w); }, 350);
 
 /* ---------- Übungsauswahl und eigene Übungen ---------- */
 
@@ -547,6 +565,7 @@ const actions = {
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total + +d, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
 
   finish: async () => {
+    if (!(await checkWeights(store.data.active))) return;
     const w = store.data.active, sets = w.entries.flatMap((x) => x.sets), done = sets.filter((s) => s.done), open = sets.length - done.length;
     // Ohne Einträge zählt das Training für Woche und Kalender, Gewichte und Verlauf bleiben unberührt.
     if (!done.length && !(await ask("Finish without entries?", "Nothing is checked off. The workout still counts for your week, but without weights.", "Finish"))) return;
@@ -563,7 +582,8 @@ const actions = {
     if (!(await ask("Delete workout?", "All sets of this workout will be lost.", "Delete", true))) return;
     store.data.active = null; store.flush(); go("start");
   },
-  editDone: () => {
+  editDone: async () => {
+    if (!(await checkWeights(current()))) return;
     const w = current(), cleaned = model.finishWorkout(w, new Date(w.endedAt));
     if (w.entries.length && !cleaned.entries.length) { toast("At least one set must be checked off."); return; }
     store.data.workouts[store.data.workouts.indexOf(w)] = cleaned; store.flush(); go(`verlauf-${w.id}`);
@@ -652,7 +672,7 @@ const inputs = {
 };
 document.addEventListener("input", (e) => { const fn = inputs[e.target.dataset?.in]; if (fn) { fn(e.target); store.saveSoon(); } });
 document.addEventListener("focusin", (e) => { if (e.target.matches?.(".set input, .rename")) setTimeout(() => e.target.select(), 0); });
-document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "set") finishTypedSet(e.target, e.relatedTarget); });
+document.addEventListener("focusout", (e) => { if (e.target.dataset?.in === "set") { finishTypedSet(e.target, e.relatedTarget); if (e.target.dataset.key === "weight") checkSoon(); } });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches?.(".rename")) e.target.blur(); });
 document.addEventListener("focusout", (e) => { if (e.target.matches?.(".rename")) e.target.value = timed(e.target)?.name ?? ""; });
 

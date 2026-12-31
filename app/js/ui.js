@@ -70,10 +70,10 @@ export function openSheet(content, className = "") {
 export const closeSheet = () => dialog().open && dialog().close();
 
 /** Rückfrage im App-Stil. Liefert true oder false. */
-export function ask(title, text, yes, danger = false) {
+export function ask(title, text, yes, danger = false, no = "Cancel") {
   return new Promise((resolve) => {
     openSheet(html`<h2>${title}</h2><p>${text}</p>
-      <div class="stack"><button class="btn ${danger ? "danger" : "primary"}" value="yes">${yes}</button><button class="btn" value="no">Cancel</button></div>`);
+      <div class="stack"><button class="btn ${danger ? "danger" : "primary"}" value="yes">${yes}</button><button class="btn" value="no">${no}</button></div>`);
     const d = dialog(); let answer = false;
     const click = (e) => { const b = e.target.closest("button[value]"); if (b) { answer = b.value === "yes"; d.close(); } };
     d.addEventListener("click", click);
