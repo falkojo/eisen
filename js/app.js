@@ -722,7 +722,7 @@ document.addEventListener("click", ({ target: el }) => { if ((el.dataset?.time |
 
 /* ---------- Start ---------- */
 
-store.load(toast);
+if (store.load(toast) && !DEMO && !store.data.settings.filledOnce) { model.fillOnce(store.data); store.flush(); }
 // Die Probeversion öffnet immer mit gefüllten Trainings.
 if (DEMO && !store.data.workouts.length) store.replaceAll((await import("./demo.js")).demoData());
 addEventListener("hashchange", navigate);
