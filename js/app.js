@@ -185,9 +185,9 @@ function workDone(at = Date.now()) {
   commit(); announce(next);
 }
 /** Beendet die Pause, die nach einem Satz lief. Ein von Hand gestarteter Timer läuft weiter. */
-const endRest = (w) => { if (!model.isManual(w.rest)) delete w.rest; };
+const endRest = (w) => { if (!w.rest?.manual) delete w.rest; };
 function startTimer(w, sec, manual) {
-  w.rest = { endsAt: Date.now() + sec * 1000, total: sec, ...(manual && { sec }) }; lastSecond = sec;
+  w.rest = { endsAt: Date.now() + sec * 1000, total: sec, ...(manual && { manual }) }; lastSecond = sec;
 }
 /**
  * Hakt einen Satz des laufenden Trainings ab und startet die Pause.
@@ -341,7 +341,7 @@ function dropActive() {
 
 /** Schaltet die Pause für das ganze Training aus. Ein von Hand gestarteter Timer hört nur auf. */
 function stopRest() {
-  const { active } = store.data, rest = active?.rest, manual = model.isManual(rest), redraw = () => { keepScroll(commit); tick(); };
+  const { active } = store.data, rest = active?.rest, manual = rest?.manual, redraw = () => { keepScroll(commit); tick(); };
   if (!rest) return;
   if (!manual) active.restOff = true;
   delete active.rest; redraw();
@@ -422,17 +422,13 @@ function stepMenu(key, d) {
 }
 
 /**
- * Drehrad. "timer" stellt nur den von Hand gestarteten Timer, "now" hinter der Pausenzeit gilt nur für dieses Training, "item" im Menü einer Übung ist ihre
+ * Drehrad. Ein laufender Timer läuft unverändert zu Ende, die neue Zeit gilt ab dem nächsten. "timer" ist die Zeit für Übungen ohne Pause, "now" hinter der Pausenzeit gilt nur für dieses Training, "item" im Menü einer Übung ist ihre
  * Voreinstellung und gilt auch beim nächsten Mal.
  */
-let turned = "";
 function turnRest(id, sec) {
   if (!menu) return;
   const { data } = store, w = data.active;
-  turned = id;
   if (id === "timer") {
-    // Ist er beim Drehen schon abgelaufen, beginnt er mit der neuen Zeit.
-    if (w.rest) w.rest.sec = sec; else if (sec) startTimer(w, sec, true);
     if (sec) data.settings.timerSec = sec;
   } else if (id === "now") {
     const now = model.currentEntry(w);
@@ -449,17 +445,7 @@ function turnRest(id, sec) {
   }
   store.saveSoon();
 }
-/** Das Rad steht: Anzeige erneuern und eine laufende Pause anpassen. Schon vergangene Zeit bleibt vergangen. */
-function restTurned() {
-  const w = store.data.active, sec = route.page === "training" && w?.rest && (turned === "timer") === model.isManual(w.rest) && (w.rest.sec ?? model.restNow(w));
-  if (sec === 0) delete w.rest;
-  else if (sec && sec !== w.rest.total) {
-    w.rest.endsAt += (sec - w.rest.total) * 1000; w.rest.total = sec;
-    lastSecond = Math.ceil((w.rest.endsAt - Date.now()) / 1000);
-  }
-  keepScroll(commit);
-}
-initWheel(turnRest, restTurned);
+initWheel(turnRest, () => keepScroll(commit));
 
 
 /* ---------- Aktionen (data-act) ---------- */
@@ -583,7 +569,7 @@ const actions = {
   timer: () => {
     const w = store.data.active;
     if (w.work) return;
-    startTimer(w, model.timerSec(store.data, w), !w.rest || model.isManual(w.rest));
+    startTimer(w, model.timerSec(store.data, w), !w.rest || w.rest.manual);
     unlockAudio(); store.flush(); tick();
   },
   // Die laufende Pause unten: im Training öffnet sie das Drehrad, sonst führt der Link dorthin.
