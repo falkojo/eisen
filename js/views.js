@@ -1,7 +1,7 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
 import { flames } from "./flame.js";
-import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
+import { allExercises, currentEntry, exerciseMap, isLinked, isPlain, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
 import * as stats from "./stats.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
@@ -129,11 +129,11 @@ function entryCard(data, known, workout, entry, e, editing) {
   const placeholder = (s, key) => { const v = suggestion(last, entry, s)?.[key]; return v || (v === 0 && key === "weight") ? inputText(key === "seconds" ? v / unit : v) : ""; };
   const target = entry.repsMin ? `Goal ${goal(entry, ex)}` : "";
   return html`<article id="e-${e}" class="entry ${linked ? "linked" : ""} ${linkedUp ? "joined" : ""}">${linked && !linkedUp && html`<p class="super">${icon("link")}Superset</p>`}
-    <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Deleted exercise"}</h2></button></div>
+    <div class="head"><button class="title" data-act="go" data-to="uebung-${entry.exerciseId}"><h2>${ex?.name ?? "Deleted exercise"}</h2></button>${!isTime && html`<button class="round" data-act="blank" data-e="${e}" aria-pressed="${!entry.blank}" aria-label="Enter weight and reps for ${ex?.name ?? "exercise"}">${icon(entry.blank ? "barOff" : "bar")}</button>`}</div>
     ${target && html`<p class="aim">${target}</p>`}
-    <div class="sets ${isTime ? "time" : ""}"><div class="labels"><span>Set</span><span>${last.length > 0 && "Last"}</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${ex?.assist ? "− kg" : type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>
-      ${entry.sets.map((s, i) => html`<div class="set ${s.done ? "done" : ""} ${s.warmup ? "warm" : ""}"><b>${s.warmup ? "W" : i + 1 - warmups}</b><span class="muted">${s.warmup ? "Warm-up" : last[i - warmups] ? setText(type, last[i - warmups]) : ""}</span>
-        ${s.warmup ? "" : isTime ? field(s, i, "seconds", unit === 60 ? "Minutes" : "Seconds", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Weight", "decimal"), field(s, i, "reps", "Reps", "numeric")]}
+    <div class="sets ${isTime ? "time" : ""}">${entry.sets.every((s) => isPlain(entry, s)) ? "" : html`<div class="labels"><span>Set</span><span>${last.length > 0 && "Last"}</span>${isTime ? html`<span>${unit === 60 ? "Minutes" : "Seconds"}</span>` : html`<span>${ex?.assist ? "− kg" : type === "bodyweight" ? "+ kg" : "kg"}</span><span>Reps</span>`}<span></span></div>`}
+      ${entry.sets.map((s, i) => html`<div class="set ${s.done ? "done" : ""} ${isPlain(entry, s) ? "warm" : ""}"><b>${s.warmup ? "W" : i + 1 - warmups}</b><span class="muted">${s.warmup ? "Warm-up" : isPlain(entry, s) ? "" : last[i - warmups] ? setText(type, last[i - warmups]) : ""}</span>
+        ${isPlain(entry, s) ? "" : isTime ? field(s, i, "seconds", unit === 60 ? "Minutes" : "Seconds", unit === 60 ? "decimal" : "numeric") : [field(s, i, "weight", "Weight", "decimal"), field(s, i, "reps", "Reps", "numeric")]}
         <button class="tick" data-act="tick" data-e="${e}" data-s="${i}" aria-pressed="${s.done}" aria-label="Set ${i + 1} done">${icon("check")}</button></div>`)}</div>
     ${!editing && isTime && entry.sets.some((s) => !s.done) && html`<button class="btn work" data-act="workStart" data-e="${e}">${icon("timer")}<span>Start timer</span></button>`}
     <button class="link" data-act="addSet" data-e="${e}">Add set</button></article>`;
@@ -195,6 +195,12 @@ export function finishedSummary(data, w, party) {
       <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>${party && count === goal && celebration(week, weekRow(done, w.startedAt, "inert"))}`;
 }
 
+/** "80 kg × 8, 80 kg × 7". Sätze ohne Werte stehen als Anzahl dahinter. */
+const setsText = (type, sets) => {
+  const blank = sets.filter((s) => s.blank).length;
+  return [...sets.filter((s) => !s.blank).map((s) => setText(type, s)), blank && plural(blank, "set", "sets")].filter(Boolean).join(", ");
+};
+
 export function history(data, w, back) {
   const known = exerciseMap(data), sets = w.entries.flatMap(workSets);
   // Die zweite Reihe hat drei Plätze. Ohne Gewicht oder Wiederholungen rückt die Zahl der Übungen nach.
@@ -202,7 +208,7 @@ export function history(data, w, back) {
   return html`${top(workoutName(w), back)}
     <section class="body"><p class="lead">${dateField(w, "long")}</p>
       <dl class="figures thirds"><div><dt>Start</dt><dd>${timeField(w, "startedAt")}</dd></div><div><dt>End</dt><dd>${timeField(w, "endedAt")}</dd></div><div><dt>Duration</dt><dd><span id="duration">${minutes(w)}</span> <small>min</small></dd></div>${figures.map(([name, value, unit]) => html`<div><dt>${name}</dt><dd>${fmt(value, 0)}${unit && html` <small>${unit}</small>`}</dd></div>`)}</dl>
-      ${w.entries.length > 0 && html`<h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${workSets(e).map((s) => setText(known.get(e.exerciseId)?.type, s)).join(", ") || "Warm-up only"}</small></span></button>`)}</div>`}
+      ${w.entries.length > 0 && html`<h2>Exercises</h2><div class="lines">${w.entries.map((e) => html`<button class="row" data-act="go" data-to="uebung-${e.exerciseId}"><span><b>${exerciseName(known, e.exerciseId)}</b><small>${setsText(known.get(e.exerciseId)?.type, workSets(e)) || "Warm-up only"}</small></span></button>`)}</div>`}
       <button class="btn wide" data-act="go" data-to="bearbeiten-${w.id}">Edit</button>
       <button class="link quiet center" data-act="deleteWorkout" data-id="${w.id}">Delete workout</button></section>`;
 }

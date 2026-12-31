@@ -5,8 +5,10 @@
 //         repsMin/repsMax sind bei Zeitübungen Sekunden, 0 heißt kein Ziel. warmup: Anzahl Aufwärmsätze.
 //         group: gleiche Kennung bei benachbarten Übungen = Supersatz.
 //         exerciseDefaults hat pro Übung dieselben Felder wie ein Planeintrag.
-// workout { id, planId|null, name, goal? (Wochenziel beim Beenden), startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group? }] }
-// set     { weight (kg), reps, seconds (null: noch leer), done, warmup?, doneAt? (ms) }
+// workout { id, planId|null, name, goal? (Wochenziel beim Beenden), startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group?, blank? }] }
+//         blank: Sätze ohne Gewicht und Wiederholungen abhaken, etwa an fremden Geräten. Gilt nur für dieses Training.
+// set     { weight (kg), reps, seconds (null: noch leer), done, warmup?, blank?, doneAt? (ms) }
+//         blank: ohne Werte abgehakt. Zählt als Satz, aber nicht für letztes Mal, Bestwerte und Kurven.
 //         Aufwärmsätze zählen in keiner Statistik.
 import { EXERCISES, MUSCLES, OLD_EQUIPMENT } from "./exercises.js";
 
@@ -107,10 +109,10 @@ export function lastSets(data, exerciseId, before = Infinity, warmup = false) {
   return best ? best.sets : [];
 }
 
-/** Arbeitssätze einer Übung, also ohne Aufwärmen. */
+/** Arbeitssätze einer Übung, also ohne Aufwärmen. doneSets liefert nur Sätze mit Werten. */
 export const workSets = (entry) => entry.sets.filter((s) => !s.warmup);
 export const doneSets = (workout, exerciseId, warmup = false) =>
-  workout.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets.filter((s) => s.done && !!s.warmup === warmup));
+  workout.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets.filter((s) => s.done && !s.blank && !!s.warmup === warmup));
 
 /* Supersätze: benachbarte Einträge mit gleicher group. Gilt für Pläne und Trainings. */
 
@@ -204,7 +206,14 @@ export const emptySet = () => ({ weight: null, reps: null, seconds: null, done: 
  */
 export function suggestion(last, entry, set) {
   const sets = workSets(entry), n = sets.indexOf(set);
-  return last[n] ?? last.at(-1) ?? sets.slice(0, n).findLast((s) => s.done);
+  return last[n] ?? last.at(-1) ?? sets.slice(0, n).findLast((s) => s.done && !s.blank);
+}
+/** Der Satz wird ohne Felder gezeigt und nur abgehakt. */
+export const isPlain = (entry, set) => !!(set.warmup || set.blank || (entry.blank && !set.done));
+/** Macht aus einem Satz einen ohne Werte (on) oder wieder einen leeren. */
+export function setBlank(set, on) {
+  if (on) Object.assign(set, { weight: 0, reps: 0, seconds: 0, blank: true });
+  else if (set.blank) { Object.assign(set, emptySet()); delete set.blank; }
 }
 /** Füllt leere Felder eines Satzes. Liefert das erste Feld, für das ein Wert fehlt, sonst null. Verändert dann nichts. */
 export function fillSet(type, set, from) {
@@ -224,7 +233,7 @@ const HEAVY = 500;
  * 500 kg. Liefert { best } mit dem bisher höchsten Gewicht (0 ohne), sonst null. set.sure merkt sich ein bestätigtes Gewicht.
  */
 export function oddWeight(data, w, entry, set) {
-  if (set.warmup || !set.weight || set.sure === set.weight) return null;
+  if (isPlain(entry, set) || !set.weight || set.sure === set.weight) return null;
   const today = entry.sets.filter((s) => s !== set && s.done && (s.sure === s.weight || s.weight <= HEAVY));
   const before = data.workouts.filter((x) => x.endedAt && x.id !== w.id).flatMap((x) => doneSets(x, entry.exerciseId));
   const best = Math.max(0, ...[...before, ...today].map((s) => s.weight));

@@ -527,18 +527,21 @@ const actions = {
   calendarPage: ({ d }) => { calendarBack = Math.max(0, calendarBack + +d); $("sheet").innerHTML = views.calendar(store.data, calendarBack); },
 
   tick: ({ e, s }) => {
-    const w = current(), entry = w.entries[+e], set = entry.sets[+s];
+    const w = current(), entry = w.entries[+e], set = entry.sets[+s], was = set.done;
     if (set === auto.set && Date.now() - auto.at < 700) return;
     let next;
-    if (!set.done && !set.warmup) {
+    if (set.done) model.setBlank(set, false);
+    else if (model.isPlain(entry, set)) { if (!set.warmup) model.setBlank(set, true); }
+    else {
       const missing = model.fillSet(typeOf(entry), set, suggest(w, entry, set));
       if (missing) { toast({ weight: "Enter the weight first", reps: "Enter the reps first", seconds: "Enter a time first" }[missing]); $(`f-${e}-${s}-${missing}`).focus(); return; }
     }
-    if (w !== store.data.active) set.done = !set.done;
-    else if (set.done) { set.done = false; delete w.rest; }
+    if (w !== store.data.active) set.done = !was;
+    else if (was) { set.done = false; delete w.rest; }
     else { unlockAudio(); next = completeSet(w, entry, set); }
     commit(); announce(next);
   },
+  blank: ({ e }) => { const entry = current().entries[+e]; if (entry.blank) delete entry.blank; else entry.blank = true; keepScroll(commit); },
   workStart: ({ e }) => {
     const w = store.data.active, entry = w.entries[+e], s = entry.sets.findIndex((x) => !x.done);
     if (s < 0) return;
