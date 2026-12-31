@@ -203,7 +203,7 @@ export function setWeekGoal(data, goal, now = new Date()) {
  * Wochen vor der ersten Änderung gilt das Ziel, das beim letzten Training galt (w.goal). Noch ältere Trainings haben
  * keines, dort zählt jede Woche mit Training. In der laufenden Woche gilt sonst das eingestellte Ziel. Einmal erreicht bleibt erreicht, auch wenn das Ziel danach steigt.
  */
-function trainedWeeks(data) {
+export function trainedWeeks(data) {
   const weeks = new Map(), { goals = [], weekGoal } = data.settings, current = weekKey(new Date());
   for (const w of finished(data)) {
     const key = weekKey(w.startedAt), last = weeks.get(key), count = (last?.count ?? 0) + 1;

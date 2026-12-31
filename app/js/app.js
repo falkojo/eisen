@@ -1,9 +1,10 @@
 // Navigation, Aktionen, Pausentimer.
 import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
-import { grow } from "./flame.js";
-import { celebrate } from "./party.js";
-import { dayKey, exerciseHistory, moveWorkout, setWeekGoal } from "./stats.js";
+import { breathe, flare, grow } from "./flame.js";
+import { cheered, pairLevel, together } from "./partner.js";
+import { celebrate, pairTheme } from "./party.js";
+import { dayKey, exerciseHistory, moveWorkout, setWeekGoal, weekKey } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSheetSwipe, initSwipe } from "./swipe.js";
@@ -72,13 +73,53 @@ function render() {
   if ($("chart")) drawChart();
   tick();
   if (fresh && route.page === "verlauf") { fresh = false; if (!calm()) animateFlames(); } // nur beim ersten Zeichnen
+  if (route.page === "start" && store.data.partner) pairOnHome();
 }
+
+/* ---------- Partner ---------- */
+
+const homeFlame = () => document.querySelector(".brand .fire");
+const themeForTwo = () => { const { settings, partner } = store.data; return pairTheme(pairLevel(store.data).colors, settings.color, partner.color); };
+/** Solange der Partner trainiert, züngelt die kleine Flamme. */
+const stir = (el) => { const level = pairLevel(store.data); if (el && level.training && !calm()) breathe(el, level); };
+/** Auf der Startseite. before: Stand, von dem aus die Flamme wächst. Haben beide ihr Ziel erreicht, kommt einmal die Feier. */
+function pairOnHome(before) {
+  const { data } = store, { partner } = data, level = pairLevel(data), week = weekKey(new Date());
+  if (together(data).reached && partner.celebrated !== week) {
+    partner.celebrated = week; store.flush();
+    if (calm()) return;
+    closeSheet(); scrollTo(0, 0);
+    $("view").insertAdjacentHTML("beforeend", String(views.togetherParty(data, new Date())));
+    celebrate(document.querySelector(".party"), homeFlame(), before ?? { ...level, theirs: (together(data).theirs.count - 1) / partner.goal }, { theme: themeForTwo() });
+  } else if (before && !calm()) grow(homeFlame(), before, level);
+  else stir(homeFlame());
+}
+/** Neues vom Partner. Später meldet das der Server, im Entwurf die Leiste oben. change(data) trägt es ein. */
+addEventListener("partner", ({ detail: { kind, change } }) => {
+  const { data } = store, before = data.partner && pairLevel(data);
+  change?.(data); store.flush();
+  if (kind === "reset") { closeSheet(); hideToast(); trail = []; go("start"); return; }
+  if (kind === "joined") { closeSheet(); toast(`You and ${data.partner.name} are connected`); keepScroll(render); return; }
+  if (kind === "cheer") {
+    toast(`${data.partner.name} is cheering you on`);
+    if (route.page === "start" && !calm()) flare(homeFlame(), pairLevel(data), 1, () => stir(homeFlame()));
+    return;
+  }
+  if (route.page !== "start") return;
+  // Erst neu zeichnen, dann von vorher aus wachsen lassen.
+  const y = scrollY; $("view").innerHTML = content(); scrollTo(0, y);
+  pairOnHome(kind === "finished" ? { ...before, training: null } : undefined);
+});
 
 /** Nach dem Beenden: die Feier, wenn das Wochenziel erreicht ist, sonst wächst die Flamme ein Stück. */
 function animateFlames() {
-  const done = document.querySelector(".finished"), party = document.querySelector(".party"), flame = done?.querySelector(".fire");
-  if (party) celebrate(party, flame, Number(done.dataset.from));
-  else if (flame) grow(flame, Number(done.dataset.from), Number(done.dataset.to));
+  const done = document.querySelector(".finished"), party = document.querySelector(".party"), flame = done?.querySelector(".fire"), { partner } = store.data;
+  if (!flame) return;
+  if (!partner) { if (party) celebrate(party, flame, Number(done.dataset.from)); else grow(flame, Number(done.dataset.from), Number(done.dataset.to)); return; }
+  const now = pairLevel(store.data), before = { ...now, mine: Number(done.dataset.from) };
+  if (party?.classList.contains("for-two")) { partner.celebrated = weekKey(new Date()); store.flush(); celebrate(party, flame, before, { theme: themeForTwo() }); }
+  else if (party) celebrate(party, flame, Number(done.dataset.from), { settle: now });
+  else grow(flame, before, now);
 }
 
 function drawChart() {
@@ -598,6 +639,24 @@ const actions = {
     if (key === "weekGoal") setWeekGoal(store.data, next); else s[key] = next;
     keepScroll(commit);
   },
+  together: () => { openSheet(views.togetherSheet(store.data)); stir($("sheet").querySelector(".fire")); },
+  cheer: () => {
+    const { partner } = store.data, button = $("sheet").querySelector("[data-act=cheer]"), flame = $("sheet").querySelector(".fire");
+    if (cheered(partner)) return;
+    partner.cheered = dayKey(new Date()); store.flush();
+    button.disabled = true; button.textContent = "Cheered on";
+    if (!calm()) flare(flame, pairLevel(store.data), 0, () => stir(flame));
+  },
+  partner: () => openSheet(views.partnerSheet(store.data)),
+  invite: () => {
+    if (!store.data.settings.name) { $("my-name").focus(); return; }
+    store.data.invited = true; keepScroll(commit); openSheet(views.partnerSheet(store.data)); dispatchEvent(new Event("invited"));
+  },
+  uninvite: () => { delete store.data.invited; closeSheet(); keepScroll(commit); dispatchEvent(new Event("invited")); },
+  disconnect: async () => {
+    if (!(await ask(`Disconnect from ${store.data.partner.name}?`, "Your shared weeks end. Your own stay.", "Disconnect", true))) return;
+    delete store.data.partner; keepScroll(commit); dispatchEvent(new Event("invited"));
+  },
   backup,
   wipe: async () => {
     if (!(await ask("Delete all data?", "All workouts and your own exercises will be removed from this device. Without a backup they are gone.", "Delete all", true))) return;
@@ -659,6 +718,7 @@ const inputs = {
   menuLink: (el) => { model.toggleLink(menuList(), +el.dataset.at); keepScroll(commit); drawMenu(); },
   planName: (el) => { planById(route.id).name = el.value.trim() || "Workout"; },
   workoutName: (el) => { timed(el).name = el.value.trim() || "Workout"; },
+  myName: (el) => { store.data.settings.name = el.value.trim(); },
   toggle: (el) => { store.data.settings[el.dataset.key] = el.checked; },
   search: (el) => { filter.q = el.value; searchResults(); },
   pickSearch: (el) => { picker.q = el.value; pickResults(); },
@@ -710,7 +770,7 @@ document.addEventListener("click", ({ target: el }) => { if ((el.dataset?.time |
 
 store.load(toast);
 // Die Probeversion öffnet immer mit gefüllten Trainings.
-if (DEMO && !store.data.workouts.length) store.replaceAll((await import("./demo.js")).demoData());
+if (DEMO && !store.data.workouts.length) store.replaceAll((globalThis.duoSample ?? (await import("./demo.js")).demoData)());
 addEventListener("hashchange", navigate);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); wakeLock(); } });
 let width = innerWidth;

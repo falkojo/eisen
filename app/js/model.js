@@ -1,6 +1,7 @@
 // Datenmodell. Alles ist reines JSON und damit unabhängig vom Speicherort.
 //
-// data    { version, customExercises[], exerciseNotes{}, exerciseDefaults{}, plans[], workouts[], active: workout|null, settings }
+// data    { version, customExercises[], exerciseNotes{}, exerciseDefaults{}, plans[], workouts[], active: workout|null, settings, partner?, invited? }
+// partner { name, color, goal, since, workouts: [ISO], training (ISO)|null, cheered (Tag), celebrated (Woche) }, siehe partner.js
 // plan    { id, name, items: [{ exerciseId, sets, repsMin, repsMax, restSec, warmup, group? }] }
 //         repsMin/repsMax sind bei Zeitübungen Sekunden, 0 heißt kein Ziel. warmup: Anzahl Aufwärmsätze.
 //         group: gleiche Kennung bei benachbarten Übungen = Supersatz.
@@ -47,6 +48,9 @@ const cleanTargets = (i) => ({ sets: num(i.sets) || 3, repsMin: num(i.repsMin), 
 const cleanSettings = ({ goals, ...settings }) => (Array.isArray(goals)
   ? { ...settings, goals: goals.filter((g) => isObject(g) && isDate(g.from) && g.goal > 0).sort((a, b) => (a.from < b.from ? -1 : 1)) } : settings);
 
+const cleanPartner = (p) => (isObject(p) && p.name && isDate(p.since) && Array.isArray(p.workouts)
+  ? { ...p, name: text(p.name), color: text(p.color), goal: num(p.goal) || 1, workouts: p.workouts.filter(isDate), training: isDate(p.training) ? p.training : null } : null);
+
 /** Prüft geladene Daten oder ein Backup und ergänzt fehlende Felder. Wirft bei fremden Dateien. */
 export function normalize(raw) {
   if (!isObject(raw) || !Array.isArray(raw.plans) || !Array.isArray(raw.workouts)) throw new Error("Kein gültiges Backup");
@@ -72,6 +76,7 @@ export function normalize(raw) {
     })),
     workouts: raw.workouts.map(cleanWorkout).filter((w) => w && w.endedAt),
     active: active && !active.endedAt ? active : null,
+    ...(cleanPartner(raw.partner) ? { partner: cleanPartner(raw.partner) } : raw.invited === true && { invited: true }),
     settings: cleanSettings({ ...base.settings, ...(isObject(raw.settings) ? raw.settings : {}) }),
   };
 }

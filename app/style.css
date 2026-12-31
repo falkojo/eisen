@@ -169,3 +169,13 @@ details { margin-top: 10px } summary { cursor: pointer; list-style: none } summa
 .party h2 { position: relative; display: flex; align-items: center; gap: .24em; opacity: 0; font-size: 46px; line-height: 1.3; letter-spacing: -.03em; will-change: transform }
 .party .week { position: relative; width: calc(100% - 40px); max-width: 420px; opacity: 0 } .party .week .done:not(.lit) { background: var(--card) } .party .week .done:not(.lit) > :is(button, span) { color: var(--soft) } .party .week .done:not(.lit) .icon { opacity: 0 } .party .week .today { box-shadow: none }
 .counter { display: flex; transform-origin: 50% 80% } .counter i { font-style: normal } .turning { position: relative; width: .63em; height: 1.3em } .turning b { position: absolute; inset: 0; font: inherit; text-align: center; white-space: pre } .turning b:last-child, .turning[data-new] { opacity: 1 } .turning b:last-child { opacity: 0 } .turning[data-new] { width: 0 }
+
+/* Zu zweit (partner.js): große Flamme eigene, kleine Partner */
+.brand h1 button { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 6px; font: inherit; letter-spacing: inherit } .brand h1 button:active { opacity: .7 }
+.together { display: grid; justify-items: center; gap: 16px; margin: -34px 0 24px } .together .fire { height: 118px; aspect-ratio: 5 / 6 } .together h2 { font-size: 26px }
+#sheet .week { margin-bottom: 14px } #sheet .week li { background: var(--field) } #sheet .week .done { background: var(--ice) } #sheet .lines + .btn { margin-top: 12px }
+.dot-of { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--ice) } .row > .dot-of + span { flex: 1 } #sheet .together ~ .lines output { color: var(--ink) }
+#view .pair-week .theirs.done, #sheet .pair-week .theirs { background: var(--other) } #view .pair-week .both.done, #sheet .pair-week .both { background: linear-gradient(135deg, var(--ice) 50%, var(--other) 50%) }
+#view .party .pair-week .done:not(.lit) { background: var(--card) } .party.for-two h2 { font-size: 40px }
+.brand h1 .stage { margin: -5px 0 0 -4px } .brand h1 .stage .fire { margin: 0 }
+@media (max-width: 370px) { .party.for-two h2 { font-size: 34px } }

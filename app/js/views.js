@@ -1,7 +1,8 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
-import { flames } from "./flame.js";
+import { flames, pairColors } from "./flame.js";
 import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
+import { cheered, pairLevel, together, trainedDays } from "./partner.js";
 import * as stats from "./stats.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
@@ -60,11 +61,42 @@ function weekRow(done, date, attributes = "") {
   })}</ol>`;
 }
 
+/** Dieselbe Woche zu zweit: jeder Tag in der Farbe dessen, der trainiert hat, bei beiden geteilt. */
+function pairWeek(data, date) {
+  const [y, m, d] = stats.weekKey(date).split("-").map(Number), days = trainedDays(data), now = stats.dayKey(new Date());
+  return html`<ol class="week pair-week" style="--other: ${pairColors(data.settings.color, data.partner.color).small[0]}" aria-label="This week" inert>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => {
+    const key = stats.dayKey(new Date(y, m - 1, d + i)), mine = days.mine.has(key), theirs = days.theirs.has(key);
+    return html`<li class="${mine || theirs ? "done" : key > now ? "later" : ""} ${mine && theirs ? "both" : theirs ? "theirs" : ""}"><button>${mine || theirs ? icon("check") : Number(key.slice(8))}</button><span>${name}</span></li>`;
+  })}</ol>`;
+}
+
+/** Hinter der Flamme auf der Startseite: ihr beide, diese Woche. */
+export function togetherSheet(data, now = new Date()) {
+  const { partner } = data, { number, mine, theirs } = together(data, now), last = partner.workouts.toSorted().at(-1);
+  const row = (name, color, { count, goal }, note) => html`<div class="row"><i class="dot-of" style="background: ${color}"></i><span><b>${name}</b>${note && html`<small>${note}</small>`}</span><output>${count} of ${goal}</output></div>`;
+  return html`<div class="head"><h2></h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
+    <div class="together">${flames(pairLevel(data, now))}<h2>${plural(number, "week", "weeks")} together</h2></div>
+    ${pairWeek(data, now)}
+    <div class="lines">${row("You", "var(--ice)", mine)}${row(partner.name, pairColors(data.settings.color, partner.color).small[0], theirs, partner.training ? "Training now" : last && ago(last))}</div>
+    <button class="btn primary wide" data-act="cheer" ${cheered(partner, now) ? "disabled" : ""}>${cheered(partner, now) ? "Cheered on" : `Cheer ${partner.name} on`}</button>`;
+}
+
+/** Partner verbinden, warten oder trennen, aus den Einstellungen. */
+export function partnerSheet({ partner, invited, settings }) {
+  const head = html`<div class="head"><h2>Partner</h2><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>`;
+  if (partner) return html`${head}<div class="row"><i class="dot-of" data-color="${partner.color}"></i><span><b>${partner.name}</b><small>Since ${dateText(partner.since, { day: "numeric", month: "long", year: "numeric" })}</small></span></div>
+    <button class="link quiet center" data-act="disconnect">Disconnect</button>`;
+  if (invited) return html`${head}<div class="row"><span><b>Invite sent</b><small>Not accepted yet</small></span></div>
+    <div class="stack"><button class="btn primary" data-act="invite">Send again</button><button class="btn" data-act="uninvite">Cancel invite</button></div>`;
+  return html`${head}<label class="field">Your name<input id="my-name" data-in="myName" value="${settings.name ?? ""}" maxlength="20" autocomplete="off"></label>
+    <div class="stack"><button class="btn primary" data-act="invite">Send invite link</button></div>`;
+}
+
 /** days: { open: { "2026-12": true }, all: auch ältere Monate zeigen } */
 export function start(data, days) {
   const now = new Date(), done = stats.finished(data), { number, count, goal } = stats.weekLevel(data, now), starred = data.plans.filter((p) => !p.offHome);
   return html`<section class="body first home">
-      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><h1>${flames(count / goal)}Week ${number}</h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
+      <div class="head brand"><button class="round play" data-act="startFree" aria-label="Start workout">${icon("play")}</button><h1>${data.partner ? html`<button data-act="together" aria-label="Week ${number}, you and ${data.partner.name}">${flames(pairLevel(data, now))}Week ${number}</button>` : html`${flames(count / goal)}Week ${number}`}</h1><div class="bubbles"><button class="round" data-act="calendar" aria-label="Calendar">${icon("calendar")}</button><button class="round" data-act="go" data-to="einstellungen" aria-label="Settings">${icon("gear")}</button></div></div>
       ${weekRow(done, now)}
       ${!starred.length && (data.plans.length ? html`<button class="btn primary wide" data-act="go" data-to="trainings">Choose workout</button>` : html`<button class="btn primary wide" data-act="newPlan">Create workout</button>`)}
       ${starred.length > 0 && html`<div class="plans">${starred.map((p) => startRow(data, p))}</div>`}
@@ -184,15 +216,18 @@ const rollingNumber = (from, to) => {
 /** Wochenziel erreicht: einmal über den ganzen Bildschirm. Den Ablauf steuert celebrate() in party.js. */
 const celebration = (number, week) => html`<div class="party"><div class="back"></div><div class="line"><div class="hold"></div><h2>Week ${rollingNumber(number - 1, number)}</h2></div>${week}</div>`;
 
+/** Beide Wochenziele erreicht: dieselbe Feier mit der gemeinsamen Serie. */
+export const togetherParty = (data, date) => { const { number } = together(data, date); return html`<div class="party for-two"><div class="back"></div><div class="line"><div class="hold"></div><h2>Together ${rollingNumber(number - 1, number)}</h2></div>${pairWeek(data, date)}</div>`; };
+
 /** Direkt nach dem Beenden: das Wichtigste auf einen Blick. Die Flamme füllt sich mit jedem Training bis zum Wochenziel. */
 export function finishedSummary(data, w, party) {
-  const done = stats.finished(data), number = done.indexOf(w) + 1, moved = stats.lifted(exerciseMap(data), w), { number: week, count, goal, reached } = stats.weekLevel(data, new Date(w.startedAt));
+  const done = stats.finished(data), number = done.indexOf(w) + 1, moved = stats.lifted(exerciseMap(data), w), { number: week, count, goal, reached } = stats.weekLevel(data, new Date(w.startedAt)), both = data.partner && together(data, new Date(w.startedAt)).reached;
   return html`<section class="body first finished" data-from="${(count - 1) / goal}" data-to="${count / goal}">
-      ${flames(count / goal)}
-      <h1>${reached ? "Weekly goal reached" : `${count} of ${goal} this week`}</h1><p>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}</p>
+      ${flames(data.partner ? pairLevel(data, new Date(w.startedAt)) : count / goal)}
+      <h1>${both ? "Both goals reached" : reached ? "Weekly goal reached" : `${count} of ${goal} this week`}</h1><p>${number === 1 ? "Your first workout" : `Your ${ordinal(number)} workout`}</p>
       ${weekRow(done, w.startedAt, "inert")}
       <dl><div><dt>Duration</dt><dd>${minutes(w)} <small>min</small></dd></div>${moved > 0 && html`<div><dt>Lifted</dt><dd>${fmt(moved, 0)} <small>kg</small></dd></div>`}</dl>
-      <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>${party && count === goal && celebration(week, weekRow(done, w.startedAt, "inert"))}`;
+      <button class="btn primary wide" data-act="go" data-to="start">Done</button><button class="link quiet center" data-act="details">Details</button></section>${party && count === goal && (both ? togetherParty(data, w.startedAt) : celebration(week, weekRow(done, w.startedAt, "inert")))}`;
 }
 
 export function history(data, w, back) {
@@ -396,7 +431,8 @@ export function settings(data, persistent) {
     <div class="lines">${stepper("weekGoal", "Workouts per week", "", 1, 1, 7)}
       <label class="row"><span><b>Timer starts automatically</b></span><input type="checkbox" class="switch" id="autoRest" data-in="toggle" data-key="autoRest" ${s.autoRest ? "checked" : ""}></label>
       <label class="row"><span><b>Sound when rest ends</b></span><input type="checkbox" class="switch" id="sound" data-in="toggle" data-key="sound" ${s.sound ? "checked" : ""}></label>
-      <div class="colors"><b>Colour</b><div>${Object.entries(COLORS).map(([k, name]) => html`<button data-act="color" data-color="${k}" aria-pressed="${k === s.color}" aria-label="${name}">${icon("check")}</button>`)}</div></div></div>
+      <div class="colors"><b>Colour</b><div>${Object.entries(COLORS).map(([k, name]) => html`<button data-act="color" data-color="${k}" aria-pressed="${k === s.color}" aria-label="${name}">${icon("check")}</button>`)}</div></div>
+      <button class="row" data-act="partner"><span><b>Partner</b></span>${data.partner || data.invited ? html`<output>${data.partner?.name ?? "Invite sent"}</output>` : icon("next")}</button></div>
     <h2 class="only-real">Backup</h2>${s.lastBackup && html`<p class="muted only-real">Last saved: ${ago(s.lastBackup)}</p>`}
     ${!persistent && html`<p class="note">This browser is not saving anything permanently right now.</p>`}
     <div class="stack only-real"><button class="btn primary" data-act="backup">Save backup</button><label class="btn">Restore backup<input type="file" id="restore" data-in="restore" accept=".json,application/json" hidden></label></div>
