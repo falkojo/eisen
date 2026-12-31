@@ -218,6 +218,19 @@ export function fillSet(type, set, from) {
   return null;
 }
 
+const HEAVY = 500;
+/**
+ * Vermutlich vertippt: Das Gewicht liegt weit über allem, was bei dieser Übung bisher vorkam, oder ohne Vergleich über
+ * 500 kg. Liefert { best } mit dem bisher höchsten Gewicht (0 ohne), sonst null. set.sure merkt sich ein bestätigtes Gewicht.
+ */
+export function oddWeight(data, w, entry, set) {
+  if (set.warmup || !set.weight || set.sure === set.weight) return null;
+  const today = entry.sets.filter((s) => s !== set && s.done && (s.sure === s.weight || s.weight <= HEAVY));
+  const before = data.workouts.filter((x) => x.endedAt && x.id !== w.id).flatMap((x) => doneSets(x, entry.exerciseId));
+  const best = Math.max(0, ...[...before, ...today].map((s) => s.weight));
+  return (best ? set.weight > best * 3 && set.weight > best + 20 : set.weight > HEAVY) ? { best } : null;
+}
+
 /** Aufwärmsatz: wird nur abgehakt, ohne Gewicht und Wiederholungen. */
 export const warmupSet = () => ({ weight: 0, reps: 0, seconds: 0, done: false, warmup: true });
 

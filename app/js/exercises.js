@@ -88,7 +88,8 @@ const list = [
   ["cable-fly-unten", "Low to High Cable Fly", "brust", ["schultern"], "Cable", "weight", "Fliegende unten Kabel"],
   ["cable-fly-oben", "High to Low Cable Fly", "brust", [], "Cable", "weight", "Fliegende oben Kabel Crossover"],
   ["ueberzuege-kh", "Pullover (Dumbbell)", "brust", ["ruecken", "trizeps"], "Dumbbell", "weight", "Überzüge Kurzhantel"],
-  ["dips-maschine", "Dips (Machine)", "brust", ["trizeps", "schultern"], "Machine", "weight", "Maschine Assisted unterstützt"],
+  ["dips-maschine", "Dips (Machine)", "brust", ["trizeps", "schultern"], "Machine", "weight", "Maschine"],
+  ["dips-unterstuetzt", "Assisted Dips (Machine)", "brust", ["trizeps", "schultern"], "Machine", "weight", "Dips Maschine unterstützt"],
   ["liegestuetze-erhoeht", "Decline Push-ups", "brust", ["trizeps", "schultern"], "Bodyweight", "bodyweight", "Liegestütze Füße erhöht"],
   ["liegestuetze-knie", "Knee Push-ups", "brust", ["trizeps", "schultern"], "Bodyweight", "bodyweight", "Liegestütze Knien"],
 
@@ -249,5 +250,8 @@ const list = [
   ["burpees", "Burpees", "cardio", [], "Bodyweight", "time"],
 ];
 
+/** Das eingestellte Gewicht hilft hier. Weniger ist besser, und bewegt wird es nicht. */
+const ASSIST = new Set(["klimmzug-maschine", "dips-unterstuetzt"]);
+
 export const EXERCISES = list.map(([id, name, muscle, secondary, equipment, type = "weight", alias = ""]) =>
-  ({ id, name, muscle, secondary, equipment, type, alias, custom: false }));
+  ({ id, name, muscle, secondary, equipment, type, alias, custom: false, ...(ASSIST.has(id) && { assist: true }) }));

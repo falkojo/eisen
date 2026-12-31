@@ -316,3 +316,29 @@ test("Datum eines Trainings ändern: Uhrzeit und Dauer bleiben, Serie und Ziel z
   d.workouts = []; d.settings.goals = [{ from: "2026-12-14", goal: 3 }, { from: "2026-12-28", goal: 2 }]; add("2026-12-22T18:00", 3); const late = add("2026-12-29T18:30", 2);
   s.moveWorkout(d, late, "2026-12-23", now); assert.equal(late.goal, 3); assert.equal(s.weekLevel(d, now).number, 0);
 });
+
+test("Unterstützte Übung: weniger Hilfe ist der Rekord, sie zählt nicht als bewegtes Gewicht", () => {
+  const A = "klimmzug-maschine", d = { ...m.emptyData(), workouts: [
+    workout("a", "2026-12-21T18:00", { [A]: [set(40, 8), set(45, 8)] }),
+    workout("b", "2026-12-23T18:00", { [A]: [set(30, 6)], [B]: [set(80, 5)] }),
+    workout("c", "2026-12-25T18:00", { [A]: [set(0, 3)] }),
+  ] };
+  assert.equal(s.records(d, A).topWeight.value, 0);
+  assert.equal(s.records(d, A).e1rm, undefined);
+  assert.deepEqual(s.exerciseHistory(d, A).map((p) => p.topWeight), [40, 30, 0]);
+  assert.deepEqual(s.trends(d).get(A), [40, 30, 0]);
+  assert.equal(s.lifted(m.exerciseMap(d), d.workouts[1]), 400);
+  assert.equal(s.summary(d, [new Date("2026-12-20"), new Date("2026-12-30")]).volume, 400);
+});
+
+test("Unglaubwürdige Gewichte werden erkannt, bestätigte und normale nicht", () => {
+  const odd = (d, weight, sure) => {
+    const w = workout("neu", "2026-12-28T18:00", { [B]: [{ ...set(weight, 5), sure }] }, false);
+    return m.oddWeight(d, w, w.entries[0], w.entries[0].sets[0]);
+  };
+  assert.deepEqual(odd(data(), 825), { best: 82.5 });
+  assert.equal(odd(data(), 120), null);
+  assert.equal(odd(data(), 825, 825), null);
+  assert.deepEqual(odd(m.emptyData(), 6250), { best: 0 });
+  assert.equal(odd(m.emptyData(), 200), null);
+});
