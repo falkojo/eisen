@@ -1,7 +1,7 @@
 // Alle Ansichten: Funktionen von Daten zu HTML.
 import { MUSCLES } from "./exercises.js";
 import { flames } from "./flame.js";
-import { allExercises, currentEntry, exerciseMap, isLinked, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
+import { allExercises, currentEntry, exerciseMap, isLinked, isManual, lastSets, restNow, restOf, suggestion, workSets } from "./model.js";
 import * as stats from "./stats.js";
 import { ago, clock, dateText, fmt, html, icon, inputText, minutes, plural, sparkline, timeOfDay, timeText } from "./ui.js";
 import { wheel } from "./wheel.js";
@@ -19,8 +19,6 @@ const targetText = (item, ex) => [item.repsMin ? `${item.sets} × ${goal(item, e
 
 const stepRow = ([key, name, text, less, more]) => html`<div class="row"><span><b>${name}</b></span><div class="stepper"><button class="round" data-act="menuStep" data-key="${key}" data-d="-1" aria-label="Decrease ${name}" ${less ? "" : "disabled"}>−</button><output id="m-${key}">${text}</output><button class="round" data-act="menuStep" data-key="${key}" data-d="1" aria-label="Increase ${name}" ${more ? "" : "disabled"}>+</button></div></div>`;
 export const restText = (sec) => (sec ? clock(sec) : "No rest");
-/** Text auf dem Pausenknopf des laufenden Trainings. */
-export const restLabel = (w) => (w.restOff ? "Off" : restText(restNow(w)));
 
 /**
  * Das eine Menü für Übungen im Training und im Plan.
@@ -155,7 +153,7 @@ export function workout(data, w, editing) {
   return html`<header class="top live"><button class="round" data-act="go" data-to="${editing ? `verlauf-${w.id}` : "start"}" aria-label="Back">${icon("back")}</button>
       <button class="round ${w.entries.length ? "solid-ice" : ""}" data-act="${editing ? "editDone" : "finish"}" aria-label="${editing ? "Done" : "Finish workout"}">${icon("check")}</button>
       <b>${editing ? dateField(w, "short") : dateText(w.startedAt, DAY.short)}</b>
-      <div class="duo-pill">${!editing && html`<button class="${w.restOff ? "off" : ""}" data-act="timer" aria-label="Change rest" aria-describedby="rest-now">${icon(w.restOff ? "timerOff" : "timer")}<span id="rest-now" hidden>${restLabel(w)}</span></button>`}<button data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button></div>
+      <div class="duo-pill">${!editing && html`<button data-act="timer" aria-label="Start timer">${icon("timer")}</button>`}<button data-act="workoutMenu" aria-label="Workout options">${icon("more")}</button></div>
       ${!editing && html`<i class="progress" id="progress" style="width:${sets.length ? (done / sets.length) * 100 : 0}%"></i>`}</header>
     <section class="body"><div class="name"><h1>${workoutName(w)}</h1>${!editing && html`<span id="elapsed">${clock((Date.now() - Date.parse(w.startedAt)) / 1000)}</span>`}
         <p>${editing ? html`${timeField(w, "startedAt")} to ${timeField(w, "endedAt")}` : html`Started ${timeField(w, "startedAt")}`}</p></div>
@@ -237,12 +235,12 @@ export function workoutMenu(data, w, live) {
     ${live && html`<button class="link quiet center" data-act="discard">Delete workout</button>`}`;
 }
 
-/** Das Drehrad hinter der Pausenzeit, für die Übung, die gerade dran ist. */
+/** Das Drehrad hinter der Leiste unten: für die Pause der Übung, die gerade dran ist, oder nur für den von Hand gestarteten Timer. */
 export function restSheet(data, w) {
-  const now = currentEntry(w);
+  const manual = isManual(w.rest), now = !manual && currentEntry(w);
   return html`<div class="head"><div><h2>Rest</h2>${now && html`<p class="muted">${exerciseName(exerciseMap(data), now.exerciseId)}</p>`}</div><button class="round" data-act="closeSheet" aria-label="Close">${icon("close")}</button></div>
-    <label class="row"><span><b>Timer</b><small>For this workout</small></span><input type="checkbox" class="switch" data-in="restOn" ${w.restOff ? "" : "checked"}></label>
-    ${!w.restOff && wheel("now", restNow(w))}`;
+    <label class="row"><span><b>Timer starts automatically</b><small>For this workout</small></span><input type="checkbox" class="switch" data-in="restOn" ${w.restOff ? "" : "checked"}></label>
+    ${manual ? wheel("timer", w.rest.sec) : !w.restOff && wheel("now", restNow(w))}`;
 }
 
 export function plan(data, p, back) {

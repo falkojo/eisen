@@ -184,13 +184,18 @@ function workDone(at = Date.now()) {
   const next = completeSet(active, entry, set, at);
   commit(); announce(next);
 }
+/** Beendet die Pause, die nach einem Satz lief. Ein von Hand gestarteter Timer läuft weiter. */
+const endRest = (w) => { if (!model.isManual(w.rest)) delete w.rest; };
+function startTimer(w, sec, manual) {
+  w.rest = { endsAt: Date.now() + sec * 1000, total: sec, ...(manual && { sec }) }; lastSecond = sec;
+}
 /**
  * Hakt einen Satz des laufenden Trainings ab und startet die Pause.
  * Im Supersatz erst, wenn die Runde fertig ist, sonst kommt die nächste Übung zurück. Nach dem Aufwärmen läuft keine Pause.
  */
 function completeSet(w, entry, set, at = Date.now()) {
   set.done = true; set.doneAt = at;
-  delete w.work; delete w.rest;
+  delete w.work; endRest(w);
   if (set.warmup) return undefined;
   const next = model.nextInSuperset(w.entries, entry, set);
   if (next) return next;
@@ -229,7 +234,6 @@ function finishTypedSet(el, to) {
   row.classList.add("done"); row.querySelector(".tick").setAttribute("aria-pressed", "true");
   const all = active.entries.flatMap((x) => x.sets);
   $("progress").style.width = `${(all.filter((x) => x.done).length / all.length) * 100}%`;
-  $("rest-now").textContent = views.restLabel(active);
   entry.sets.forEach((x, i) => { for (const k of ["weight", "reps"]) { const field = $(`f-${e}-${i}-${k}`); if (field && !x.done) field.placeholder = suggest(active, entry, x)?.[k] ?? ""; } });
   unlockAudio(); store.flush(); tick(); announce(next);
 }
@@ -241,7 +245,7 @@ async function checkWeights(w) {
     if (!odd) continue;
     const text = odd.best ? `Your heaviest ${exerciseName(entry)} so far is ${fmt(odd.best)} kg.` : `That is a lot for ${exerciseName(entry)}.`;
     if (await ask(`${fmt(set.weight)} kg?`, text, "Keep", false, "Change")) { set.sure = set.weight; store.flush(); continue; }
-    if (set.done) delete w.rest;
+    if (set.done) endRest(w);
     set.weight = null; set.done = false;
     keepScroll(commit); $(`f-${e}-${s}-weight`)?.focus();
     return false;
@@ -305,7 +309,7 @@ document.addEventListener("submit", (e) => {
 
 /* ---------- Menüs im Training und im Plan ---------- */
 
-// { where: "workout" } ist das Menü des Trainings, { where: "rest" } das Drehrad hinter der Pausenzeit, { where: "entry" | "plan", item, wheel } das einer Übung.
+// { where: "workout" } ist das Menü des Trainings, { where: "rest" } das Drehrad hinter der Leiste unten, { where: "entry" | "plan", item, wheel } das einer Übung.
 let menu = null;
 const menuList = () => (route.page === "plan" ? planById(route.id).items : current().entries);
 function openMenu(next) { menu = next; $("sheet").scrollTop = 0; drawMenu(); }
@@ -335,12 +339,13 @@ function dropActive() {
   toast("Workout deleted", { label: "Undo", run: () => { store.data.active ??= active; keepScroll(commit); tick(); } });
 }
 
-/** Schaltet die Pause für das ganze Training aus. Wieder an geht sie auch über das Timer-Symbol oben. */
+/** Schaltet die Pause für das ganze Training aus. Ein von Hand gestarteter Timer hört nur auf. */
 function stopRest() {
-  const { active } = store.data, rest = active?.rest, redraw = () => { keepScroll(commit); tick(); };
+  const { active } = store.data, rest = active?.rest, manual = model.isManual(rest), redraw = () => { keepScroll(commit); tick(); };
   if (!rest) return;
-  active.restOff = true; delete active.rest; redraw();
-  toast("Timer off for this workout", { label: "Undo", run: () => { delete active.restOff; if (rest.endsAt > Date.now()) active.rest = rest; redraw(); } });
+  if (!manual) active.restOff = true;
+  delete active.rest; redraw();
+  toast(manual ? "Timer stopped" : "Timer off for this workout", { label: "Undo", run: () => { if (!manual) delete active.restOff; if (rest.endsAt > Date.now()) active.rest = rest; redraw(); } });
 }
 
 /** Löscht ein eigenes Training. Was damit trainiert wurde, bleibt. */
@@ -417,15 +422,20 @@ function stepMenu(key, d) {
 }
 
 /**
- * Drehrad. "now" hinter der Pausenzeit gilt nur für dieses Training, "item" im Menü einer Übung ist ihre
+ * Drehrad. "timer" stellt nur den von Hand gestarteten Timer, "now" hinter der Pausenzeit gilt nur für dieses Training, "item" im Menü einer Übung ist ihre
  * Voreinstellung und gilt auch beim nächsten Mal.
  */
+let turned = "";
 function turnRest(id, sec) {
   if (!menu) return;
   const { data } = store, w = data.active;
-  if (id === "now") {
+  turned = id;
+  if (id === "timer") {
+    // Ist er beim Drehen schon abgelaufen, beginnt er mit der neuen Zeit.
+    if (w.rest) w.rest.sec = sec; else if (sec) startTimer(w, sec, true);
+    if (sec) data.settings.timerSec = sec;
+  } else if (id === "now") {
     const now = model.currentEntry(w);
-    if (!now) w.restSec = sec;
     for (const x of model.matesOf(w.entries, now)) x.restSec = sec;
   } else {
     $("m-rest").textContent = views.restText(sec);
@@ -441,7 +451,7 @@ function turnRest(id, sec) {
 }
 /** Das Rad steht: Anzeige erneuern und eine laufende Pause anpassen. Schon vergangene Zeit bleibt vergangen. */
 function restTurned() {
-  const w = store.data.active, sec = route.page === "training" && w?.rest && model.restNow(w);
+  const w = store.data.active, sec = route.page === "training" && w?.rest && (turned === "timer") === model.isManual(w.rest) && (w.rest.sec ?? model.restNow(w));
   if (sec === 0) delete w.rest;
   else if (sec && sec !== w.rest.total) {
     w.rest.endsAt += (sec - w.rest.total) * 1000; w.rest.total = sec;
@@ -505,8 +515,6 @@ const actions = {
   pickForPlan: () => openPicker((ids) => { planById(route.id).items.push(...ids.map((exerciseId) => ({ exerciseId, ...model.targets(store.data, exerciseId) }))); }),
   pickForWorkout: () => openPicker((exerciseIds) => {
     const w = current(), at = new Date(w.startedAt), entries = exerciseIds.map((exerciseId) => model.newEntry(store.data, { exerciseId }, at));
-    // Vor der ersten Übung oben gewählte Pause. Übungen ohne Pause wie Cardio behalten das.
-    if (w.restSec != null) for (const x of entries) if (x.restSec) x.restSec = w.restSec;
     w.entries.push(...entries);
   }),
   pick: ({ id }) => { if (picker.single) { picker.done([id]); return; } const c = picker.chosen; c.includes(id) ? c.splice(c.indexOf(id), 1) : c.push(id); pickResults(); pickLabel(); },
@@ -547,7 +555,7 @@ const actions = {
       if (missing) { toast({ weight: "Enter the weight first", reps: "Enter the reps first", seconds: "Enter a time first" }[missing]); $(`f-${e}-${s}-${missing}`).focus(); return; }
     }
     if (w !== store.data.active) set.done = !was;
-    else if (was) { set.done = false; delete w.rest; }
+    else if (was) { set.done = false; endRest(w); }
     else { unlockAudio(); next = completeSet(w, entry, set); }
     commit(); announce(next);
   },
@@ -571,9 +579,15 @@ const actions = {
     openPicker(([id]) => replaceExercise(item, id), { single: true, without: item.exerciseId, muscle: model.exerciseMap(store.data).get(item.exerciseId)?.muscle ?? "" });
   },
   menuRemove: () => removeItem(menuList().indexOf(menu.item)),
-  timer: () => openMenu({ where: "rest" }),
+  // Startet sofort, auch ohne festgelegte Pause. Läuft schon eine, beginnt sie von vorn. Eingestellt wird unten an der Leiste.
+  timer: () => {
+    const w = store.data.active;
+    if (w.work) return;
+    startTimer(w, model.timerSec(store.data, w), !w.rest || model.isManual(w.rest));
+    unlockAudio(); store.flush(); tick();
+  },
   // Die laufende Pause unten: im Training öffnet sie das Drehrad, sonst führt der Link dorthin.
-  restBar: () => { if (route.page === "training" && !store.data.active.work) actions.timer(); },
+  restBar: () => { if (route.page === "training" && !store.data.active.work) openMenu({ where: "rest" }); },
   restAdd: ({ d }) => { const { rest } = store.data.active; rest.endsAt = Math.max(Date.now(), rest.endsAt) + +d * 1000; rest.total = Math.max(rest.total + +d, (rest.endsAt - Date.now()) / 1000); lastSecond = 1; store.flush(); tick(); },
 
   finish: async () => {
@@ -663,7 +677,7 @@ const inputs = {
   },
   restOn: (el) => {
     const w = store.data.active;
-    if (el.checked) delete w.restOff; else { w.restOff = true; delete w.rest; }
+    if (el.checked) delete w.restOff; else { w.restOff = true; endRest(w); }
     keepScroll(commit); drawMenu(); tick();
   },
   menuGoal: (el) => {

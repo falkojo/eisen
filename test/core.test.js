@@ -179,6 +179,16 @@ test("Timer: Pause der aktuellen Übung, nach dem letzten Satz die der nächsten
   tick(1, 0); tick(1, 1); assert.equal(rest(), 99);
 });
 
+test("Timer von Hand: läuft auch ohne festgelegte Pause und unabhängig von ihr", () => {
+  const d = m.emptyData(), w = { entries: [] }, sec = () => m.timerSec(d, w);
+  assert.equal(sec(), 120); d.settings.timerSec = 75; assert.equal(sec(), 75);
+  w.entries = [{ exerciseId: B, restSec: 0, sets: [set(1, 1, false)] }]; assert.equal(sec(), 75);
+  w.entries[0].restSec = 90; assert.equal(sec(), 90);
+  w.restOff = true; assert.deepEqual([sec(), m.restNow(w)], [90, 0]);
+  w.rest = { sec: 45, total: 75 }; assert.equal(sec(), 45);
+  assert.deepEqual([m.isManual(w.rest), m.isManual({ total: 90 }), m.isManual(undefined)], [true, false, false]);
+});
+
 test("Daten der ersten Version laden ohne Verlust", () => {
   const old = m.normalize({ version: 1, plans: [{ id: "p", name: "Alt", items: [{ exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180 }] }], workouts: [data().workouts[0]], settings: { weekGoal: 4 } });
   assert.deepEqual(old.plans[0].items[0], { exerciseId: B, sets: 4, repsMin: 6, repsMax: 8, restSec: 180, warmup: 0 });
