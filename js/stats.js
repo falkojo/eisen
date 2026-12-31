@@ -218,6 +218,8 @@ function trainedWeeks(data) {
   return weeks;
 }
 
+/** Der Tag, für den ein Training zählt, beim laufenden der von Hand gewählte (planDay). */
+export const dayOf = (w) => (w.endedAt ? null : w.day) ?? dayKey(w.startedAt);
 /** Legt ein Training auf einen anderen Tag, siehe setDate. In einer anderen Woche zählt es für das Ziel, das dort galt. */
 export function moveWorkout(data, w, text, now = new Date()) {
   const from = weekKey(w.startedAt);

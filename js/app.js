@@ -3,7 +3,7 @@ import { EQUIPMENT, MUSCLES } from "./exercises.js";
 import * as model from "./model.js";
 import { grow } from "./flame.js";
 import { celebrate } from "./party.js";
-import { dayKey, exerciseHistory, moveWorkout, setWeekGoal } from "./stats.js";
+import { dayOf, exerciseHistory, moveWorkout, setWeekGoal } from "./stats.js";
 import { initSort } from "./sort.js";
 import * as store from "./store.js";
 import { initSheetSwipe, initSwipe } from "./swipe.js";
@@ -585,8 +585,9 @@ const actions = {
     if (done.length && open && !(await ask("Finish workout?", open === 1 ? "One set is still open and will not be saved." : `${open} sets are still open and will not be saved.`, "Finish"))) return;
     // Vergessen zu beenden: dann zählt der letzte Satz als Ende.
     const last = Math.max(0, ...done.map((s) => s.doneAt ?? 0)), end = last && Date.now() - last > 45 * 60000 ? Math.max(last, Date.parse(w.startedAt)) : Date.now();
-    const { rest, work, restSec, restOff, ...finished } = model.finishWorkout(w, new Date(end));
+    const { rest, work, restSec, restOff, day, ...finished } = model.finishWorkout(w, new Date(end));
     finished.goal = store.data.settings.weekGoal;
+    if (day) moveWorkout(store.data, finished, day);
     store.data.workouts.push(finished); store.data.active = null; store.flush();
     navigator.storage?.persist?.().catch(() => {});
     freshId = finished.id; fresh = true; trail = ["start"]; location.replace(`#verlauf-${finished.id}`);
@@ -705,17 +706,17 @@ document.addEventListener("focusout", ({ target: el }) => {
   el.value = timeOfDay(w[key]); toast(key === "startedAt" ? "This start time does not fit." : "This end time does not fit.");
 });
 document.addEventListener("change", ({ target: el }) => {
-  const format = el.dataset?.date, w = format && workoutById(el.dataset.id);
-  if (!w || !moveWorkout(store.data, w, el.value)) return;
+  const format = el.dataset?.date, w = format && timed(el);
+  if (!w || !(w.endedAt ? moveWorkout(store.data, w, el.value) : model.planDay(w, el.value))) return;
   store.flush();
-  el.previousElementSibling.textContent = dateText(w.startedAt, views.DAY[format]);
+  el.previousElementSibling.textContent = dateText(`${dayOf(w)}T12:00`, views.DAY[format]);
   // Heute kann die Uhrzeit mitgerückt sein.
-  for (const field of document.querySelectorAll("[data-time]")) { field.value = timeOfDay(w[field.dataset.time]); field.previousElementSibling.textContent = field.value; }
+  if (w.endedAt) for (const field of document.querySelectorAll("[data-time]")) { field.value = timeOfDay(w[field.dataset.time]); field.previousElementSibling.textContent = field.value; }
 });
 document.addEventListener("focusout", ({ target: el }) => {
-  const w = el.dataset?.date && workoutById(el.dataset.id);
-  if (!w || el.value === dayKey(w.startedAt)) return;
-  el.value = dayKey(w.startedAt); toast("This date does not fit.");
+  const w = el.dataset?.date && timed(el);
+  if (!w || el.value === dayOf(w)) return;
+  el.value = dayOf(w); toast("This date does not fit.");
 });
 // Am Computer öffnet erst ein eigener Aufruf die Auswahl, am Handy der Tipp selbst.
 document.addEventListener("click", ({ target: el }) => { if ((el.dataset?.time || el.dataset?.date) && matchMedia("(hover: hover)").matches) try { el.showPicker(); } catch { /* Eintippen geht trotzdem */ } });
