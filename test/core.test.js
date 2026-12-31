@@ -347,8 +347,7 @@ test("Sätze ohne Werte abhaken: zählen als Training, ändern aber keine Bestwe
   const d = data(), all = [new Date(0), new Date(8e15)], keep = () => [m.lastSets(d, B), s.records(d, B), s.exerciseHistory(d, B), s.trends(d).get(B)];
   const last = keep(), before = s.summary(d, all), w = m.startWorkout(d, m.newPlan("Push", [{ exerciseId: B, sets: 2 }]), new Date("2026-12-26T18:00"));
   const [entry] = w.entries, [a, b] = entry.sets;
-  entry.blank = true;
-  assert.ok(m.isPlain(entry, a));
+  assert.ok(m.isEmpty("weight", a) && !m.isEmpty("weight", { ...a, reps: 8 }) && !m.isEmpty("weight", { ...a, weight: 50 }));
   m.setBlank(a, true); a.done = true; m.setBlank(b, true); b.done = true;
   d.workouts.push(m.finishWorkout(w, new Date("2026-12-26T19:00")));
   Object.assign(d, m.normalize(JSON.parse(JSON.stringify(d))));

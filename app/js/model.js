@@ -5,8 +5,7 @@
 //         repsMin/repsMax sind bei Zeitübungen Sekunden, 0 heißt kein Ziel. warmup: Anzahl Aufwärmsätze.
 //         group: gleiche Kennung bei benachbarten Übungen = Supersatz.
 //         exerciseDefaults hat pro Übung dieselben Felder wie ein Planeintrag.
-// workout { id, planId|null, name, goal? (Wochenziel beim Beenden), startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group?, blank? }] }
-//         blank: Sätze ohne Gewicht und Wiederholungen abhaken, etwa an fremden Geräten. Gilt nur für dieses Training.
+// workout { id, planId|null, name, goal? (Wochenziel beim Beenden), startedAt, endedAt|null (ISO), entries: [{ exerciseId, restSec, note, sets[], group? }] }
 // set     { weight (kg), reps, seconds (null: noch leer), done, warmup?, blank?, doneAt? (ms) }
 //         blank: ohne Werte abgehakt. Zählt als Satz, aber nicht für letztes Mal, Bestwerte und Kurven.
 //         Aufwärmsätze zählen in keiner Statistik.
@@ -201,19 +200,19 @@ export function replaceEntry(data, entry, exerciseId, now = new Date()) {
 /** Offener Satz. null heißt: noch nichts eingetragen. */
 export const emptySet = () => ({ weight: null, reps: null, seconds: null, done: false });
 /**
- * Werte, die der Haken für leere Felder übernimmt: derselbe Satz vom letzten Mal (last aus lastSets), sonst der letzte
+ * Werte, die blass in leeren Feldern stehen. Ist nur ein Teil eingetragen, übernimmt der Haken den Rest: derselbe Satz vom letzten Mal (last aus lastSets), sonst der letzte
  * von damals, ohne ein letztes Mal der vorige Satz von heute. undefined, wenn es nichts gibt.
  */
 export function suggestion(last, entry, set) {
   const sets = workSets(entry), n = sets.indexOf(set);
   return last[n] ?? last.at(-1) ?? sets.slice(0, n).findLast((s) => s.done && !s.blank);
 }
-/** Der Satz wird ohne Felder gezeigt und nur abgehakt. */
-export const isPlain = (entry, set) => !!(set.warmup || set.blank || (entry.blank && !set.done));
-/** Macht aus einem Satz einen ohne Werte (on) oder wieder einen leeren. */
+/** In diesem Satz steht noch nichts. Der Haken gilt dann ohne Werte. */
+export const isEmpty = (type, set) => (type === "time" ? !set.seconds : set.weight === null && !set.reps);
+/** Macht aus einem leeren Satz einen ohne Werte (on) oder öffnet ihn wieder. */
 export function setBlank(set, on) {
   if (on) Object.assign(set, { weight: 0, reps: 0, seconds: 0, blank: true });
-  else if (set.blank) { Object.assign(set, emptySet()); delete set.blank; }
+  else if (set.blank) { Object.assign(set, emptySet(), { weight: set.weight || null }); delete set.blank; }
 }
 /** Füllt leere Felder eines Satzes. Liefert das erste Feld, für das ein Wert fehlt, sonst null. Verändert dann nichts. */
 export function fillSet(type, set, from) {
@@ -233,7 +232,7 @@ const HEAVY = 500;
  * 500 kg. Liefert { best } mit dem bisher höchsten Gewicht (0 ohne), sonst null. set.sure merkt sich ein bestätigtes Gewicht.
  */
 export function oddWeight(data, w, entry, set) {
-  if (isPlain(entry, set) || !set.weight || set.sure === set.weight) return null;
+  if (set.warmup || !set.weight || set.sure === set.weight) return null;
   const today = entry.sets.filter((s) => s !== set && s.done && (s.sure === s.weight || s.weight <= HEAVY));
   const before = data.workouts.filter((x) => x.endedAt && x.id !== w.id).flatMap((x) => doneSets(x, entry.exerciseId));
   const best = Math.max(0, ...[...before, ...today].map((s) => s.weight));
